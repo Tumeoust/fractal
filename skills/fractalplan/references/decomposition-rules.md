@@ -110,8 +110,8 @@ The critic agent checks for:
 
 | Effort | Meaning | Typical Scope |
 |--------|---------|---------------|
-| 30m | Trivial | Config change, single file edit |
-| 1h | Small | Single component, 1-2 files |
+| 30m | Sub-leaf — merge with siblings | Config change, single file edit. Too small for a standalone leaf; combine with related tasks to reach the 1h minimum. |
+| 1h | Small (leaf minimum) | Single component, 1-2 files |
 | 2h | Medium | Feature slice, 2-4 files, some testing |
 | 3h | Large | Multi-file feature, integration points |
 | 4h | Maximum for a leaf | Complex feature, 5-8 files |

@@ -293,7 +293,7 @@ depends-on:
 ```
 
 Rules:
-- Executable leaf dependencies MUST point to leaf nodes (filename without `.md`)
+- Executable leaf dependencies MUST point to leaf nodes (filename without `.md`). This is the canonical format — never include the `.md` extension in `depends-on` paths. The runtime resolves `.md` and `/index.md` suffixes as fallbacks, but plan files must use the extensionless form.
 - Branch nodes may temporarily declare branch-level planning dependencies, but Phase 5 MUST expand or replace them with concrete leaf dependencies before any leaf is marked `ready`
 - No circular dependencies allowed
 - Dependencies should reference sibling or cousin leaf nodes, not deeply nested cross-tree paths

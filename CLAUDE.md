@@ -18,7 +18,7 @@ Planning and execution are strictly separated. Fractalplan writes the plan; frac
 
 ### Agent System
 
-Nine specialized agents live in `agents/*.md`. Each is a subagent prompt template dispatched by the orchestrating skill. Agent models, prompt files, iteration counts, and pipeline hooks are all configurable via `fractal.config.yaml` (see Configuration below).
+Ten specialized agents live in `agents/*.md`. Each is a subagent prompt template dispatched by the orchestrating skill. Agent models, prompt files, iteration counts, and pipeline hooks are all configurable via `fractal.config.yaml` (see Configuration below).
 
 **Planning agents** (fractalplan):
 - `explorer` — Phase 0 codebase analysis (feature mode only)

@@ -80,6 +80,22 @@ get_depends_on() {
     ' "$file"
 }
 
+# Portable realpath: tries GNU realpath, then python3, then perl as fallback.
+# GNU realpath -m handles non-existent path components; the fallbacks emulate this.
+portable_realpath() {
+    local target="$1" relative_to="$2"
+    if [ -n "$relative_to" ]; then
+        realpath -m --relative-to="$relative_to" "$target" 2>/dev/null && return 0
+        python3 -c "import os,sys; print(os.path.relpath(os.path.normpath(os.path.join(os.getcwd(), sys.argv[1])), sys.argv[2]))" "$target" "$relative_to" 2>/dev/null && return 0
+        perl -e 'use File::Spec; use Cwd qw(abs_path); print File::Spec->abs2rel(File::Spec->canonpath(File::Spec->rel2abs($ARGV[0])), $ARGV[1]), "\n"' "$target" "$relative_to" 2>/dev/null && return 0
+    else
+        realpath -m "$target" 2>/dev/null && return 0
+        python3 -c "import os,sys; print(os.path.normpath(os.path.join(os.getcwd(), sys.argv[1])))" "$target" 2>/dev/null && return 0
+        perl -e 'use File::Spec; print File::Spec->canonpath(File::Spec->rel2abs($ARGV[0])), "\n"' "$target" 2>/dev/null && return 0
+    fi
+    return 1
+}
+
 # Resolve a relative dependency path from a node's location to an absolute plan path
 resolve_dep_path() {
     local from_file="$1" dep_rel="$2"
@@ -88,9 +104,9 @@ resolve_dep_path() {
 
     # Resolve relative path
     local resolved
-    resolved=$(cd "$from_dir" && realpath -m "$dep_rel" 2>/dev/null) || resolved="${from_dir}/${dep_rel}"
+    resolved=$(cd "$from_dir" && portable_realpath "$dep_rel") || resolved="${from_dir}/${dep_rel}"
     # Normalize to relative path matching how collect_leaves stores keys
-    resolved=$(realpath -m --relative-to="$PWD" "$resolved" 2>/dev/null) || true
+    resolved=$(portable_realpath "$resolved" "$PWD") || true
 
     # Try as .md file first
     if [ -f "${resolved}.md" ]; then

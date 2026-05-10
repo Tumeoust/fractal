@@ -57,6 +57,10 @@ agents:
     model: opus
     max-passes: 2         # max troubleshoot-verify retry cycles before marking blocked
 
+  code-review:
+    prompt: agents/code-review.md
+    model: sonnet           # hook entries in hooks.post-execute can override agent-level model/prompt
+
 # Workflow parameters for fractalplan
 planning:
   max-depth: 5              # maximum tree depth
