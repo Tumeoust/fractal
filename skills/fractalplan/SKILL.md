@@ -1,6 +1,6 @@
 ---
 name: fractalplan
-description: "This skill should be used when the user wants to plan a software project from scratch, plan a new feature for an existing project, decompose a project into tasks, create a project roadmap, break down a large feature into implementation steps, or structure a complex build. Activate when the user says things like 'plan this project', 'help me break this down', 'I want to build X from scratch', 'create a project plan', 'decompose this into tasks', 'what's the implementation roadmap', 'add X to my app', 'plan the search feature', 'I need to add notifications to this project', or any request that involves going from a high-level idea to structured, actionable implementation steps. Also activate when the user mentions 'fractalplan', 'plan tree', or 'recursive planning'."
+description: "Planning half of the /fractal command. Activated via '/fractal plan <spec>'. Recursively decomposes a project spec into an executable plan tree. Also activate when the user says things like 'plan this project', 'help me break this down', 'I want to build X from scratch', 'create a project plan', 'decompose this into tasks', or any request that involves going from a high-level idea to structured, actionable implementation steps."
 version: 1.0.0
 ---
 

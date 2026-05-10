@@ -1,6 +1,6 @@
 ---
 name: fractalexec
-description: "This skill should be used when the user wants to execute a fractalplan, run planned tasks, implement a project from an existing plan tree, or automate the build-out of a decomposed project. Activate when the user says things like 'execute the plan', 'run the fractalplan', 'start building', 'implement the tasks', 'execute next wave', or any request that involves going from a structured plan to working code. Also activate when the user mentions 'fractalexec', 'execute plan', or 'run tasks'."
+description: "Execution half of the /fractal command. Activated via '/fractal exec'. Autonomously executes a fractalplan tree — resolves dependencies, implements tasks in waves, verifies acceptance criteria. Also activate when the user says 'execute the plan', 'run the fractalplan', 'start building', 'implement the tasks', or 'execute next wave'."
 version: 1.0.0
 ---
 

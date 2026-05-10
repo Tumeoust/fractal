@@ -4,11 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-Fractal is a Claude Code plugin providing two complementary skills:
-- **fractalplan** (`/fractalplan`) — recursively decomposes a project spec into a `.fractalplan/` tree of `.md` files, stopping when each leaf is 1–4 hours of focused work with acceptance criteria.
-- **fractalexec** (`/fractalexec`) — consumes that tree, executing leaf tasks wave-by-wave with dependency ordering, independent verification, and troubleshooting retries.
+Fractal is a Claude Code plugin providing a unified `/fractal` command with two modes:
+- **`/fractal plan <spec>`** — recursively decomposes a project spec into a `.fractalplan/` tree of `.md` files, stopping when each leaf is 1–4 hours of focused work with acceptance criteria.
+- **`/fractal exec`** — consumes that tree, executing leaf tasks wave-by-wave with dependency ordering, independent verification, and troubleshooting retries.
+- **`/fractal status`** — overview of current plan and execution state.
 
-The plugin is installed at `${CLAUDE_PLUGIN_ROOT}` and surfaces as slash commands via `commands/*.md` and skills via `skills/*/SKILL.md`.
+The plugin is installed at `${CLAUDE_PLUGIN_ROOT}` and surfaces as a single slash command via `commands/fractal.md`, backed by skills in `skills/*/SKILL.md`.
 
 ## Architecture
 
