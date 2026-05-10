@@ -119,12 +119,15 @@ The critic agent checks for:
 
 During autonomous decomposition (Level 1+ → Leaves):
 
-1. For each branch, the architect proposes children
-2. The critic reviews immediately
-3. If critic raises **critical** issues: architect revises (max 2 rounds)
-4. If critic raises only **warnings** or **notes**: flag for Phase 4 batch review, continue decomposing
+Decomposition proceeds level-by-level within each branch. Complete ALL siblings at the current level before recursing into any child. The sequence for each branch is:
+
+1. The architect proposes children for the current node (all siblings at the next level)
+2. The critic reviews the proposed siblings immediately
+3. If critic raises **critical** issues: architect revises the sibling set (max 2 rounds)
+4. If critic raises **warnings** or **notes**: the architect MUST acknowledge each warning with a one-line response stating whether it will be addressed now (with a brief fix) or deferred to Phase 4 (with justification for why deferral is safe). Unacknowledged warnings are treated as unresolved critical issues. After acknowledgment, proceed to the next step. All deferred warnings MUST appear in the node's frontmatter `deferred-warnings` field for Phase 4 review.
 5. If 2 revision rounds fail to resolve critical issues: stop decomposing that branch, flag for user intervention
-6. Independent Level 1 branches decompose in parallel via sub-agents
+6. Once all siblings at this level are accepted, recurse into each sibling that is not yet a leaf (apply this same sequence to each)
+7. Independent Level 1 branches decompose in parallel via sub-agents
 
 ## Aggregate Limits
 

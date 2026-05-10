@@ -80,7 +80,7 @@ The argument is either "run" explicitly or empty/absent. Follow the full fractal
    - If all leaves are `complete`: inform the user execution is already done.
    - If there are no leaves at all: inform the user the plan needs decomposition via `/fractalplan resume`.
 
-3. **Phase 1 — ANALYZE**: Load the configuration (base + project override). Build the dependency graph and compute execution waves. Present the execution configuration (agent models, parallel limit, pipeline hooks) alongside the execution plan. Read the skill (SKILL.md) for detailed instructions.
+3. **Phase 1 — ANALYZE**: Load the configuration (base + project override). Build the dependency graph and compute execution waves. You MUST present the full execution configuration table (agent models, parallel limit, pipeline hooks) to the user — do NOT skip or abbreviate this display. Present it alongside the execution plan. Read the skill (SKILL.md) for detailed instructions.
 
 4. **Phase 2 — PREPARE**: Check the environment — existing files, git status, package dependencies. Present preparation results. Read the skill for detailed instructions.
 

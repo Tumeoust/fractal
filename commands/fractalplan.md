@@ -31,7 +31,7 @@ If the argument starts with "resume":
 ### Mode: New plan (any other argument)
 The argument is a project/feature spec. Follow the fractalplan skill orchestration workflow:
 
-0. **Setup & Configuration Review**: Load the configuration and present it to the user following the "Setup & Configuration Review" instructions in the skill (SKILL.md). Show the planning phases, agent models, and limits. Wait for the user to confirm they're ready — or help them customize the config — before proceeding to step 1.
+0. **Setup & Configuration Review**: Load the configuration and present it to the user following the "Setup & Configuration Review" instructions in the skill (SKILL.md). You MUST display the full configuration summary table (agent models, planning limits) to the user. Do NOT skip or abbreviate this display. Wait for the user to confirm they're ready — or help them customize the config — before proceeding to step 1.
 
 1. **Determine planning mode**: Before anything else, ask the user:
 

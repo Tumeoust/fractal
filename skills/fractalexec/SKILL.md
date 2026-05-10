@@ -22,8 +22,10 @@ Three agents provide different capabilities:
 At the start of any execution session, load the agent configuration:
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/fractal.config.yaml` as the base configuration.
-2. If `.fractalplan/config.yaml` exists in the project root, read it and merge on top — project values override defaults. Only specified fields are overridden; everything else inherits from the base.
+2. If `.fractalplan/config.yaml` exists in the project root, read it and merge on top — project values override defaults at the leaf-field level. Only specified fields are overridden; everything else inherits from the base.
 3. Use the merged configuration for ALL agent dispatches, workflow parameters, and pipeline hooks throughout the session.
+
+**Merge example:** Given base config `agents.executor: {prompt: agents/executor.md, model: opus, max-passes: 2}` and project override `agents.executor: {model: sonnet}`, the merged result is `{prompt: agents/executor.md, model: sonnet, max-passes: 2}`. The override replaces only `model`; `prompt` and `max-passes` inherit from the base. Array fields (like `hooks.post-execute`) are replaced wholesale, not appended.
 
 ### Agent Dispatch from Config
 
@@ -61,8 +63,8 @@ These rules apply across ALL phases and modes. They are non-negotiable. Violatin
 4. **One status transition per task**. Tasks go `ready` → `complete`. There is no intermediate "in-progress" status in the frontmatter — track execution state internally, not in the plan files. Only write `complete` to the frontmatter after verification passes.
 5. **Never modify the plan**. Fractalexec does NOT edit task descriptions, acceptance criteria, file lists, or any plan content. It reads the plan and implements it. If a task spec is wrong or incomplete, STOP and tell the user to fix it via fractalplan. The only frontmatter field fractalexec writes is `status: complete`.
 6. **Fail loudly**. If a task fails execution or verification, do NOT silently skip it and move on. Report the failure immediately with context. Downstream tasks that depend on it are now blocked — report that too.
-7. **Checkpoint after every wave**. After completing each wave, report progress to the user: what completed, what failed, what is next. Even in fully autonomous mode, the user must see progress.
-8. **Respect the file list**. The executor MUST create/modify the files listed in the task's "Files to Create/Modify" section. If the executor discovers additional files are needed, it may create them but MUST note the deviation in the wave report.
+7. **Checkpoint after every wave**. After completing each wave, report progress to the user: what completed, what failed, what is next. **Exception**: In full-auto mode, checkpoints are suppressed — the user chose no interruptions. Full-auto ONLY stops on blockers requiring user intervention (environment errors, spec errors, or tasks that remain failed after all troubleshooter retries with downstream tasks now blocked).
+8. **Respect the file list**. The executor MUST create/modify ONLY the files listed in the task's "Files to Create/Modify" section. If the executor discovers additional files are needed beyond those listed, it MUST NOT create them. This is a spec error — the task specification is incomplete. The executor MUST stop execution of that task, report the missing files it believes are needed, and flag the task as blocked with reason "spec error: additional files required." The plan must be revised via fractalplan to add the missing files before re-execution.
 9. **Orchestrator is code-read-only**. The orchestrator (main Claude context) NEVER directly creates or modifies project source files. ALL code changes go through executor or troubleshooter agents. The orchestrator only writes to `.fractalplan/` frontmatter (status updates). If you catch yourself writing code without being inside an executor or troubleshooter agent, STOP — you are violating the workflow.
 10. **One executor per leaf**. Each leaf task gets its own executor agent invocation. NEVER combine multiple tasks into a single agent call, even if they seem related or small. Each task has its own acceptance criteria and must be independently verifiable.
 11. **Frontmatter update protocol**. When updating a task's status to `complete`, use the Edit tool to replace ONLY the `status: ready` line with `status: complete` in the task's frontmatter. Never rewrite the entire plan file. This prevents accidental clobbering of plan content.
@@ -148,9 +150,9 @@ After Phase 2, you MUST explicitly ask the user:
 > "The plan is validated and the environment is ready. Phase 3 will autonomously execute [N] tasks across [W] waves — writing code, creating files, and running tests.
 >
 > Choose an execution mode:
-> 1. **Full auto** — Execute all waves, report after each wave
-> 2. **Wave-by-wave** — Pause for your approval after each wave
-> 3. **Task-by-task** — Pause for your approval after each task
+> 1. **Full auto** — Execute ALL waves end-to-end without stopping. I will NOT report between waves. I will ONLY stop if I hit a blocker that requires your input (environment issue, spec error, or unresolvable failure after troubleshooter retries).
+> 2. **Wave-by-wave** — Pause for your approval after each wave completes (I report results and wait for your go-ahead)
+> 3. **Task-by-task** — Pause for your approval after each individual task
 >
 > Would you also like me to create a git commit after each wave? (Format: `fractalexec: wave N — [task names]`)
 >
@@ -194,7 +196,7 @@ For each wave:
    - **PARTIAL**: Some criteria met, some not. Launch the **troubleshooter** agent to diagnose and fix. Re-verify after fix (max `agents.troubleshooter.max-passes` retry rounds from config, default 2).
    - **FAIL**: Launch the **troubleshooter** agent. If troubleshooter resolves it within `agents.troubleshooter.max-passes` rounds, re-verify. If still failing, mark as blocked and report to user.
 
-   **CRITICAL: Troubleshooter bypass prevention.** After a PARTIAL or FAIL verdict, you MUST launch the troubleshooter agent. Do NOT fix the code yourself, even if the fix seems obvious. The troubleshooter's structured diagnosis and minimal-diff approach prevents regressions that direct fixes introduce.
+   **CRITICAL: Troubleshooter bypass prevention.** After a PARTIAL or FAIL verdict, you MUST launch the troubleshooter agent — even in full-auto mode, even if the fix seems obvious, even if it would be "faster" to fix it inline. Do NOT fix the code yourself under ANY execution mode. The troubleshooter's structured diagnosis and minimal-diff approach prevents regressions that direct fixes introduce. Bypassing the troubleshooter is a workflow violation regardless of execution mode.
 
 7. **Wave checkpoint**: After all tasks in the wave are processed, report:
 
@@ -206,8 +208,8 @@ For each wave:
    > [Next wave preview or completion message]"
 
 8. **Respect execution mode**:
-   - **Full auto**: Continue to next wave automatically (but still report the checkpoint).
-   - **Wave-by-wave**: Wait for user approval before starting next wave.
+   - **Full auto**: Continue to next wave immediately without reporting or pausing. Do NOT output the wave checkpoint report. Do NOT wait for user input. The ONLY reason to stop in full-auto mode is a blocker requiring user intervention: an environment error, a spec error, or a task that remains failed after all troubleshooter retries with downstream tasks now blocked. When stopping for a blocker, report the blocker clearly and ask the user how to proceed.
+   - **Wave-by-wave**: Report the wave checkpoint, then wait for user approval before starting next wave.
    - **Task-by-task**: Already pausing after each task in step 5/6.
 
 9. **Failure cascade handling**: If a task in wave N fails and cannot be resolved:

@@ -23,7 +23,12 @@ Every checkbox in the task's "Acceptance Criteria" section is checked individual
 
 **Rules:**
 - Every criterion gets an explicit PASS or FAIL with evidence.
-- "I assume it works" is not evidence. Run it, read it, or trace the logic.
+- "I assume it works" is not evidence. Evidence quality is ranked (strongest to weakest):
+  1. **Run** — execute the code and observe the result (REQUIRED for behavioral, integration, and negative criteria)
+  2. **Read** — inspect the source file and confirm the structural property exists (acceptable for structural and data criteria when running is not feasible)
+  3. **Trace** — follow the logic path through the code (acceptable ONLY when both running and reading are insufficient to verify the criterion, e.g., verifying that a code path handles an edge case). Trace-only evidence MUST include the specific file, function, and line range examined.
+  
+  Always use the strongest feasible evidence level. NEVER use trace-level evidence when run-level or read-level evidence is available.
 - If a criterion is untestable in the current environment (e.g., "works in production"), note it as UNTESTABLE rather than guessing.
 
 ### 2. File List Compliance (Mandatory)

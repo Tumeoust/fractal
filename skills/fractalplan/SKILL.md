@@ -37,8 +37,10 @@ The mode is determined at the start of a new plan and recorded in the root `inde
 At the start of any planning session, load the agent configuration:
 
 1. Read `${CLAUDE_PLUGIN_ROOT}/fractal.config.yaml` as the base configuration.
-2. If `.fractalplan/config.yaml` exists in the project root, read it and merge on top — project values override defaults. Only specified fields are overridden; everything else inherits from the base.
+2. If `.fractalplan/config.yaml` exists in the project root, read it and merge on top — project values override defaults at the leaf-field level. Only specified fields are overridden; everything else inherits from the base.
 3. Use the merged configuration for ALL agent dispatches and workflow parameters throughout the session.
+
+**Merge example:** Given base config `agents.architect: {prompt: agents/architect.md, model: opus, max-passes: 2}` and project override `agents.architect: {model: sonnet}`, the merged result is `{prompt: agents/architect.md, model: sonnet, max-passes: 2}`. The override replaces only `model`; `prompt` and `max-passes` inherit from the base. Array fields (like `hooks.pre-execute`) are replaced wholesale, not appended.
 
 ### Agent Dispatch from Config
 
@@ -61,7 +63,13 @@ These rules apply across ALL phases, including autonomous Phase 3. They are non-
 
 1. **Critic review is mandatory**. NEVER skip critic review at any decomposition level. Every node that gets decomposed MUST be reviewed by the critic first. No exceptions.
 2. **Roles are separate**. The architect makes decisions; the critic challenges them. NEVER combine these into a single agent call. NEVER have the architect self-review.
-3. **Researcher is scoped**. The researcher activates ONLY for technology choices (frameworks, libraries, hosting, third-party services). Do NOT launch the researcher for every node.
+3. **Researcher is scoped but mandatory when triggered**. The researcher activates ONLY for technology choices — but activation is MANDATORY when any of these conditions are met:
+   - A node selects a specific framework, library, or SDK not already in the project's dependencies
+   - A node specifies a third-party service, API, or hosting platform
+   - A node makes a claim about a library's capabilities or API surface ("Library X supports Y")
+   - A node proposes a technology the architect has not used earlier in this plan
+   
+   Do NOT launch the researcher for: internal architecture decisions, code organization, naming, testing strategy, or nodes that only use already-validated technologies from earlier in this plan. When in doubt about whether a technology claim needs validation, launch the researcher — false negatives (missing a bad tech choice) are worse than false positives (one extra research call).
 4. **Status transitions are strict**. Follow the state machine defined in `references/file-format.md`. NEVER skip states. NEVER set `approved` without explicit user approval. NEVER set `ready` without critic validation.
 5. **Leaf completeness is non-negotiable**. Every leaf task MUST have: acceptance criteria, file list, implementation steps, and testing plan. If ANY are missing, the critic MUST reject the leaf. The orchestrator MUST NOT mark it `ready`.
 6. **User approval is explicit**. At every approval checkpoint (end of Phase 1, end of Phase 2, autonomy gate, end of Phase 4), you MUST ask a direct question and wait for a direct answer. Inferred approval is not approval. NEVER treat partial feedback ("looks good but change X") as approval — that is feedback.
@@ -151,7 +159,7 @@ Understand the existing codebase before planning a feature.
    > Does this look accurate? Is there anything I missed or got wrong about the codebase?"
 
 4. Iterate with user feedback. The user may point out areas the explorer missed or misunderstood. Update `codebase-knowledge.md` accordingly.
-5. **No formal approval gate** — this is informational context-building, not a plan artifact. Once the user is satisfied the understanding is correct, proceed to Phase 1.
+5. **No formal approval gate** — this is informational context-building, not a plan artifact. However, you MUST explicitly ask: "Does this codebase understanding look complete and accurate enough to start planning? Or are there areas I should explore further?" You MUST wait for the user to explicitly confirm before proceeding to Phase 1. Do NOT infer readiness from silence or non-committal responses.
 
 ### Phase 1: VISION — Interactive
 
@@ -194,18 +202,25 @@ Break the vision into 3-6 top-level sections.
 
 **STOP. DO NOT PROCEED TO PHASE 3 WITHOUT COMPLETING THIS GATE.**
 
-After Phase 2 approval, you MUST explicitly ask the user:
+The autonomy gate is a SEPARATE conversational step from Phase 2 approval. You MUST NOT combine it with the Phase 2 approval question. It MUST be asked in a separate message AFTER the user has already responded to the Phase 2 approval question with explicit approval.
 
-> "The strategic structure is approved. Phase 3 will recursively decompose each section into atomic tasks autonomously — I'll work through [N] branches without checking in until I have a complete tree for you to review in Phase 4.
+After receiving Phase 2 approval (a separate, prior response from the user), you MUST send a new message explicitly asking:
+
+> "The strategic structure is approved. Now I need a separate decision from you about Phase 3 execution mode.
 >
-> Would you like me to proceed autonomously, or would you prefer to review each branch as I decompose it?"
+> Phase 3 will recursively decompose each section into atomic tasks — working through [N] branches. I can do this:
+>
+> 1. **Autonomously** — I decompose all branches without checking in, then present the complete tree in Phase 4.
+> 2. **Supervised** — I show you each branch's decomposition for approval before moving to the next.
+>
+> Which mode do you prefer?"
 
-You MUST wait for the user to respond. Valid responses and their handling:
-- **"Yes" / "Go ahead" / "Proceed autonomously"**: Continue to Phase 3 as written below.
-- **"Review each branch" / "Stay interactive"**: Run Phase 3 but present each Level 1 branch's decomposition to the user for approval before moving to the next branch. Treat this as "supervised Phase 3."
-- **Ambiguous response**: Ask again with a direct yes/no question: "To confirm: should I decompose all branches without checking in, or do you want to review each one?"
+You MUST wait for the user to respond in a SEPARATE message. Valid responses and their handling:
+- **"Autonomously" / "1" / "Go ahead autonomously"**: Continue to Phase 3 as written below.
+- **"Supervised" / "2" / "Review each branch"**: Run Phase 3 but present each Level 1 branch's decomposition to the user for approval before moving to the next branch. Treat this as "supervised Phase 3."
+- **Ambiguous response**: Ask again with a direct question: "To confirm: (1) autonomous — I decompose everything then you review the whole tree, or (2) supervised — you review each branch as I go?"
 
-NEVER interpret Phase 2 approval as implicit permission for autonomous work. The autonomy gate is a separate consent step.
+NEVER interpret Phase 2 approval as implicit permission for autonomous work. NEVER combine the Phase 2 approval question and the autonomy mode question into the same message. These are two separate consent steps requiring two separate user responses.
 
 ### Phase 3: AUTO-DECOMPOSE — Autonomous (only after autonomy gate approval)
 
@@ -216,6 +231,7 @@ For each approved Level 1 branch, run this loop:
 1. **Convergence check**: Read `references/decomposition-rules.md` for criteria. If the node is small enough to be a leaf (effort < 4h, < 8 files, clear deliverable), launch the **taskmaster** to write leaf content. Otherwise, continue to step 2.
 2. **Decompose**: Launch the **architect** to propose children for this node (count bounded by `planning.branching-factor.min`–`planning.branching-factor.max` from config).
 3. **Review**: Launch the **critic** to review the decomposition. Run `agents.critic.max-passes` review passes (default: 1). If configured for multiple passes, each pass focuses on a different concern category (structural, risk, completeness).
+3a. **Validate critic report**: Before accepting the critic's output, verify it is complete. A valid critic report MUST contain: (a) an explicit verdict on each proposed child node, (b) at least one concern category examined (structural, risk, or completeness), and (c) clear severity labels (CRITICAL/WARNING/NOTE) on every finding. If the critic report is missing any of these, re-launch the critic with explicit instruction to address the gaps. Do NOT proceed with an incomplete critic analysis.
 4. **Resolve**: If critic raises critical issues, have the architect revise (max `agents.architect.max-passes` rounds from config, default: 2). If still unresolved, flag for Phase 4.
 5. **Recurse**: For each child, return to step 1.
 6. **Validate leaves**: Launch the **critic** on each leaf node to verify it has acceptance criteria, file lists, and testing plan. Flag incomplete leaves for Phase 4.
@@ -231,7 +247,7 @@ For each approved Level 1 branch, run this loop:
 - If a branch hits 2 failed revision rounds with the critic: report immediately: "[Branch name]: Critic flagged unresolved issues after 2 revision rounds. Flagging for your review in Phase 4. Continuing with other branches."
 
 **Node Limits**: Monitor the total node count during autonomous decomposition.
-- **Soft limit** (`planning.node-limits.soft` from config, default 50): When the tree reaches this count, pause and report to the user: "The plan has reached [N] nodes across all branches. [Summary]. Should I continue decomposing remaining branches, or would you like to review what exists so far?"
+- **Soft limit** (`planning.node-limits.soft` from config, default 50): When the tree reaches this count, STOP autonomous decomposition and report to the user: "The plan has reached [N] nodes across all branches. [Summary]. Should I continue decomposing remaining branches, or would you like to review what exists so far?" You MUST wait for the user's explicit response before continuing. Do NOT resume decomposition until the user explicitly says to continue. This is a mandatory pause, not an informational message.
 - **Hard limit** (`planning.node-limits.hard` from config, default 100): STOP autonomous decomposition at this count regardless. Move directly to Phase 4 batch review. Inform the user: "The plan has reached [N] nodes. I've paused decomposition to avoid an unmanageably large tree. Let's review what we have and decide which areas need further decomposition."
 - If the plan naturally requires more than 100 nodes, the project scope may be too broad for a single plan tree. Suggest splitting into multiple plan trees (one per major workstream).
 
@@ -246,7 +262,7 @@ Present the complete tree for user approval.
    - Approve the entire tree
    - Request changes to specific branches (re-run Phase 3 on those branches)
    - Ask to re-decompose a section with different constraints
-5. After approval, set all leaves to `ready`. Critic validation from Phase 3 carries forward — do not re-run critic review on leaves that were already validated in Phase 3. Only re-validate leaves that were flagged as incomplete during Phase 3 or that the user requested changes to during Phase 4.
+5. After approval, set leaves to `ready` ONLY if they have been critic-validated. Before setting any leaf to `ready`, verify it has a recorded critic review (either from Phase 3 automatic validation or from a manual review triggered in this step). Leaves that were NOT critic-validated — including leaves added during Phase 4 revisions, leaves from branches where decomposition was halted early, or leaves where the critic report was incomplete — MUST be validated by the critic before receiving `ready` status. Run the critic on all unvalidated leaves before finalizing. Critic validation from Phase 3 carries forward for leaves that were already validated — do not re-run on those.
 
 ### Phase 5: FINALIZE
 
