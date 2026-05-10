@@ -48,10 +48,12 @@ If the argument starts with "task":
 If the argument is literally "resume":
 1. Check if `.fractalplan/` exists. If not, inform the user.
 2. Run `exec-status.sh` to display current state.
-3. Rebuild the execution plan from remaining `ready` tasks (ignoring `complete` ones).
-4. Present the remaining work:
+3. Load the configuration (base + project override). Rebuild the execution plan from remaining `ready` tasks (ignoring `complete` ones).
+4. Present the execution configuration (agent models, parallel limit, pipeline hooks) and remaining work:
 
-   > "Resuming execution. [N] tasks already complete, [M] tasks remaining across [W] waves.
+   > **Execution Configuration:** [agent models, parallel limit, hooks — same format as Phase 1 in the skill]
+   >
+   > Resuming execution. [N] tasks already complete, [M] tasks remaining across [W] waves.
    > Next wave: [task names]
    >
    > Ready to continue?"
@@ -78,7 +80,7 @@ The argument is either "run" explicitly or empty/absent. Follow the full fractal
    - If all leaves are `complete`: inform the user execution is already done.
    - If there are no leaves at all: inform the user the plan needs decomposition via `/fractalplan resume`.
 
-3. **Phase 1 — ANALYZE**: Build the dependency graph and compute execution waves. Present the execution plan to the user. Read the skill (SKILL.md) for detailed instructions.
+3. **Phase 1 — ANALYZE**: Load the configuration (base + project override). Build the dependency graph and compute execution waves. Present the execution configuration (agent models, parallel limit, pipeline hooks) alongside the execution plan. Read the skill (SKILL.md) for detailed instructions.
 
 4. **Phase 2 — PREPARE**: Check the environment — existing files, git status, package dependencies. Present preparation results. Read the skill for detailed instructions.
 

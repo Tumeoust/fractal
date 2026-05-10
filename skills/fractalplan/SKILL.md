@@ -74,6 +74,61 @@ A `.fractalplan/` directory in the project root containing a tree of `.md` files
 
 ## Orchestration Workflow
 
+### Setup & Configuration Review — Every New Plan
+
+*This step runs once at the start of every new plan. Skip for `status` and `resume` modes.*
+
+Orient the user and review the active configuration before any planning work begins.
+
+1. **Load configuration** per the Configuration section above (base config + project override if it exists).
+
+2. **Present the setup summary** to the user. Fill in all bracketed values from the loaded config:
+
+   > **Fractalplan** will decompose your spec into execution-ready tasks through these phases:
+   >
+   > | Phase | What Happens | Your Role |
+   > |-------|-------------|-----------|
+   > | Phase 1: Vision | Capture goals, users, constraints | Review & approve |
+   > | Phase 2: Strategy | Break into major sections | Review & approve |
+   > | Autonomy Gate | Choose supervised vs. autonomous decomposition | Your decision |
+   > | Phase 3: Decompose | Recursively create atomic tasks | Monitor progress |
+   > | Phase 4: Review | Review complete task tree | Approve or request changes |
+   > | Phase 5: Finalize | Compute execution order | Informational |
+   >
+   > *Feature mode adds Phase 0 (codebase exploration) before Phase 1.*
+   >
+   > Nothing proceeds without your explicit approval at each gate.
+   >
+   > **Agent Configuration:**
+   > | Role | Model | Notes |
+   > |------|-------|-------|
+   > | Visionary | `[model]` | Defines project vision |
+   > | Architect | `[model]` | Structural decomposition (max `[max-passes]` revision rounds) |
+   > | Critic | `[model]` | Reviews every decomposition level (`[max-passes]` passes) |
+   > | Researcher | `[model]` | Validates technology choices via web search |
+   > | Taskmaster | `[model]` | Authors atomic leaf tasks |
+   > | Explorer | `[model]` | Codebase analysis (feature mode only) |
+   >
+   > **Planning Limits:** Max depth `[max-depth]` | `[min]`–`[max]` children per node | soft limit `[soft]` nodes, hard limit `[hard]` nodes
+   >
+   > To customize, create `.fractalplan/config.yaml` in your project root with just the fields you want to override. Example — to reduce token cost:
+   > ```yaml
+   > agents:
+   >   architect:
+   >     model: sonnet
+   >   critic:
+   >     model: sonnet
+   > ```
+   >
+   > **Ready to proceed, or would you like to adjust the configuration first?**
+
+3. **Handle the user's response**:
+   - **Ready to proceed** ("yes", "go ahead", "let's start", etc.): Continue to planning mode determination.
+   - **Wants to customize**: Help them create or edit `.fractalplan/config.yaml` with their desired overrides. Create the `.fractalplan/` directory first if it doesn't exist yet. After changes, re-load the merged config and re-present the updated summary for confirmation.
+   - **Has questions about the process**: Answer them, then re-ask if they're ready to proceed.
+
+After the user confirms, continue to planning mode determination and the phase workflow below.
+
 ### Phase 0: CODEBASE EXPLORATION — Feature Mode Only
 
 *Skip this phase entirely if planning-mode is `new-project`.*

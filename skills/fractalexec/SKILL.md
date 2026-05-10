@@ -87,9 +87,28 @@ Before any execution, build a complete picture of the plan state.
 4. **Validate dependencies**: For each `ready` leaf, resolve its `depends-on` paths. Verify each target exists and is either `ready` or `complete`. Flag any dependency that points to a non-existent node, a node that is not `ready`/`complete`, or creates a cycle.
 5. **Build the dependency graph**: Construct a directed acyclic graph (DAG) of `ready` tasks. Edges go from dependency → dependent.
 6. **Compute execution waves**: Topologically sort the DAG. Group tasks into waves where wave N contains all tasks whose dependencies are ALL satisfied by waves 0..N-1. Within each wave, mark which tasks are `parallel-safe: true` (can run concurrently) vs `parallel-safe: false` (must run sequentially within the wave).
-7. **Present the execution plan** to the user:
+7. **Present the execution configuration and plan** to the user. Fill in all bracketed values from the loaded config:
 
-   > "Found [N] tasks ready for execution across [W] waves.
+   > **Execution Configuration:**
+   > | Role | Model | Notes |
+   > |------|-------|-------|
+   > | Executor | `[model]` | Implements each task |
+   > | Verifier | `[model]` | Checks acceptance criteria (`[max-passes]` pass(es)) |
+   > | Troubleshooter | `[model]` | Fixes failures (max `[max-passes]` retries) |
+   >
+   > **Execution Limits:** Max `[max-parallel-agents]` parallel agents per wave
+   >
+   > **Pipeline Hooks:**
+   > | Stage | Hooks |
+   > |-------|-------|
+   > | Pre-execute | `[list or "none"]` |
+   > | Post-execute | `[list or "none"]` |
+   > | Post-verify | `[list or "none"]` |
+   >
+   > To customize, edit `.fractalplan/config.yaml`.
+   >
+   > **Execution Plan:**
+   > Found [N] tasks ready for execution across [W] waves.
    > - Wave 1: [task names] (N parallel, M sequential)
    > - Wave 2: [task names] ...
    > - ...
