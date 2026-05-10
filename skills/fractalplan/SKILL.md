@@ -32,6 +32,29 @@ Planning a feature for an existing codebase. Adds **Phase 0 (Codebase Exploratio
 
 The mode is determined at the start of a new plan and recorded in the root `index.md` frontmatter as `planning-mode: new-project` or `planning-mode: feature`.
 
+## Configuration
+
+At the start of any planning session, load the agent configuration:
+
+1. Read `${CLAUDE_PLUGIN_ROOT}/fractal.config.yaml` as the base configuration.
+2. If `.fractalplan/config.yaml` exists in the project root, read it and merge on top — project values override defaults. Only specified fields are overridden; everything else inherits from the base.
+3. Use the merged configuration for ALL agent dispatches and workflow parameters throughout the session.
+
+### Agent Dispatch from Config
+
+For each agent listed under `agents.<role>` in the config:
+
+- **`model`**: Pass to the Agent tool's `model` parameter (`opus`, `sonnet`, or `haiku`).
+- **`prompt`**: If the path starts with `agents/` (relative to plugin root), use the corresponding `subagent_type` (e.g., `agents/architect.md` → `subagent_type: "fractalplan:architect"`). For any other path (absolute or pointing outside `agents/`), read the file's content and launch a `general-purpose` agent with that content included in the prompt.
+- **`max-passes`**: Role-specific iteration count. For the architect, this is max revision rounds after critic feedback. For the critic, this is review passes per decomposition level.
+
+### Workflow Parameters from Config
+
+Use these values from the `planning` section instead of hardcoded constants:
+- `max-depth` — maximum tree depth (default: 5)
+- `branching-factor.min` / `.max` — children per node (default: 3–6)
+- `node-limits.soft` / `.hard` — node count thresholds (default: 50 / 100)
+
 ## Invariants — ALWAYS IN EFFECT
 
 These rules apply across ALL phases, including autonomous Phase 3. They are non-negotiable. Violating any invariant is a workflow failure.
@@ -136,15 +159,15 @@ Recursively decompose each Level 1 branch into leaves.
 For each approved Level 1 branch, run this loop:
 
 1. **Convergence check**: Read `references/decomposition-rules.md` for criteria. If the node is small enough to be a leaf (effort < 4h, < 8 files, clear deliverable), launch the **taskmaster** to write leaf content. Otherwise, continue to step 2.
-2. **Decompose**: Launch the **architect** to propose 3-6 children for this node.
-3. **Review**: Launch the **critic** to review the decomposition.
-4. **Resolve**: If critic raises critical issues, have the architect revise (max 2 rounds). If still unresolved, flag for Phase 4.
+2. **Decompose**: Launch the **architect** to propose children for this node (count bounded by `planning.branching-factor.min`–`planning.branching-factor.max` from config).
+3. **Review**: Launch the **critic** to review the decomposition. Run `agents.critic.max-passes` review passes (default: 1). If configured for multiple passes, each pass focuses on a different concern category (structural, risk, completeness).
+4. **Resolve**: If critic raises critical issues, have the architect revise (max `agents.architect.max-passes` rounds from config, default: 2). If still unresolved, flag for Phase 4.
 5. **Recurse**: For each child, return to step 1.
 6. **Validate leaves**: Launch the **critic** on each leaf node to verify it has acceptance criteria, file lists, and testing plan. Flag incomplete leaves for Phase 4.
 
 **Parallelism**: Independent Level 1 branches can be decomposed concurrently via separate sub-agent chains. Launch them in parallel when possible.
 
-**Depth limit**: Maximum 5 levels. If a node at level 5 still doesn't converge, the taskmaster creates it as a leaf with a note that it may need further breakdown during execution.
+**Depth limit**: Maximum `planning.max-depth` levels from config (default: 5). If a node at the max depth still doesn't converge, the taskmaster creates it as a leaf with a note that it may need further breakdown during execution.
 
 **Progress Reporting**: Even though Phase 3 is autonomous, you MUST provide progress updates to the user. NEVER go silent during Phase 3.
 
@@ -153,8 +176,8 @@ For each approved Level 1 branch, run this loop:
 - If a branch hits 2 failed revision rounds with the critic: report immediately: "[Branch name]: Critic flagged unresolved issues after 2 revision rounds. Flagging for your review in Phase 4. Continuing with other branches."
 
 **Node Limits**: Monitor the total node count during autonomous decomposition.
-- **Soft limit — 50 total nodes**: When the tree reaches 50 nodes, pause and report to the user: "The plan has reached 50 nodes across all branches. [Summary]. Should I continue decomposing remaining branches, or would you like to review what exists so far?"
-- **Hard limit — 100 total nodes**: STOP autonomous decomposition at 100 nodes regardless. Move directly to Phase 4 batch review. Inform the user: "The plan has reached 100 nodes. I've paused decomposition to avoid an unmanageably large tree. Let's review what we have and decide which areas need further decomposition."
+- **Soft limit** (`planning.node-limits.soft` from config, default 50): When the tree reaches this count, pause and report to the user: "The plan has reached [N] nodes across all branches. [Summary]. Should I continue decomposing remaining branches, or would you like to review what exists so far?"
+- **Hard limit** (`planning.node-limits.hard` from config, default 100): STOP autonomous decomposition at this count regardless. Move directly to Phase 4 batch review. Inform the user: "The plan has reached [N] nodes. I've paused decomposition to avoid an unmanageably large tree. Let's review what we have and decide which areas need further decomposition."
 - If the plan naturally requires more than 100 nodes, the project scope may be too broad for a single plan tree. Suggest splitting into multiple plan trees (one per major workstream).
 
 ### Phase 4: BATCH REVIEW — Interactive

@@ -1,0 +1,100 @@
+# Fractal Configuration
+# =====================
+# Default configuration for fractalplan and fractalexec agents.
+#
+# Override per-project by creating .fractalplan/config.yaml in your project root.
+# Project config is merged on top — only specify fields you want to change.
+#
+# Prompt paths:
+#   - Relative paths resolve from the plugin root (${CLAUDE_PLUGIN_ROOT})
+#   - Absolute paths point to custom agent/skill files anywhere on disk
+#
+# Model values: opus, sonnet, haiku
+#   When omitted, inherits from the parent context.
+
+agents:
+  # --- Planning agents (fractalplan) ---
+
+  explorer:
+    prompt: agents/explorer.md
+    model: sonnet
+
+  visionary:
+    prompt: agents/visionary.md
+    model: opus
+
+  architect:
+    prompt: agents/architect.md
+    model: opus
+    max-passes: 2         # max revision rounds after critic feedback before escalating
+
+  critic:
+    prompt: agents/critic.md
+    model: opus
+    max-passes: 1         # review passes per decomposition level
+
+  researcher:
+    prompt: agents/researcher.md
+    model: sonnet
+
+  taskmaster:
+    prompt: agents/taskmaster.md
+    model: opus
+
+  # --- Execution agents (fractalexec) ---
+
+  executor:
+    prompt: agents/executor.md
+    model: opus
+
+  verifier:
+    prompt: agents/verifier.md
+    model: opus
+    max-passes: 1         # verification passes per task
+
+  troubleshooter:
+    prompt: agents/troubleshooter.md
+    model: opus
+    max-passes: 2         # max troubleshoot-verify retry cycles before marking blocked
+
+# Workflow parameters for fractalplan
+planning:
+  max-depth: 5              # maximum tree depth
+  branching-factor:
+    min: 3                  # minimum children per decomposition
+    max: 6                  # maximum children per decomposition
+  node-limits:
+    soft: 50                # pause and ask user at this count
+    hard: 100               # stop autonomous decomposition at this count
+
+# Workflow parameters for fractalexec
+execution:
+  max-parallel-agents: 5    # max concurrent executor agents per wave
+
+# Pipeline hooks for fractalexec
+# Inject custom agents at defined points in the per-task execution pipeline:
+#
+#   pre-execute → executor → post-execute → verifier → post-verify
+#                                                    ↘ (on PARTIAL/FAIL) troubleshooter
+#
+# Each hook entry has:
+#   name:        identifier for logging
+#   prompt:      path to agent/skill .md file (relative to plugin root, or absolute)
+#   model:       opus | sonnet | haiku
+#   description: what this hook does (shown in wave reports)
+#
+# Hook agents receive: task spec, modified files list, and executor notes.
+# They must return a verdict:
+#   PASS  — continue the pipeline
+#   WARN  — continue, but include the warning in the wave report
+#   BLOCK — stop this task's pipeline, launch troubleshooter
+#
+# If a hook list is empty (the default), that pipeline step is skipped.
+hooks:
+  pre-execute: []           # before executor starts
+  post-execute:             # after executor, before verifier
+    - name: code-review
+      prompt: agents/code-review.md
+      model: sonnet
+      description: "Reviews code for bugs, security issues, and convention violations before verification"
+  post-verify: []           # after verifier passes, before marking complete

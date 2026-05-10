@@ -17,6 +17,40 @@ Three agents provide different capabilities:
 - **Verifier** (after every execution): Checks acceptance criteria, runs tests, validates the work
 - **Troubleshooter** (on failure): Diagnoses failures, proposes fixes, retries with adjusted approach
 
+## Configuration
+
+At the start of any execution session, load the agent configuration:
+
+1. Read `${CLAUDE_PLUGIN_ROOT}/fractal.config.yaml` as the base configuration.
+2. If `.fractalplan/config.yaml` exists in the project root, read it and merge on top — project values override defaults. Only specified fields are overridden; everything else inherits from the base.
+3. Use the merged configuration for ALL agent dispatches, workflow parameters, and pipeline hooks throughout the session.
+
+### Agent Dispatch from Config
+
+For each agent listed under `agents.<role>` in the config:
+
+- **`model`**: Pass to the Agent tool's `model` parameter (`opus`, `sonnet`, or `haiku`).
+- **`prompt`**: If the path starts with `agents/` (relative to plugin root), use the corresponding `subagent_type` (e.g., `agents/executor.md` → `subagent_type: "fractalexec:executor"`). For any other path (absolute or pointing outside `agents/`), read the file's content and launch a `general-purpose` agent with that content included in the prompt.
+- **`max-passes`**: Role-specific iteration count. For the troubleshooter, this is max retry cycles. For the verifier, this is verification passes per task.
+
+### Workflow Parameters from Config
+
+- `execution.max-parallel-agents` — max concurrent executors per wave (default: 5)
+
+### Pipeline Hooks
+
+Custom agents can be injected at defined points in the per-task execution pipeline via `hooks` in the config. The full pipeline for each task is:
+
+    pre-execute hooks → executor → post-execute hooks → verifier → post-verify hooks
+                                                                 ↘ (on PARTIAL/FAIL) troubleshooter
+
+Each hook entry specifies `name`, `prompt` (path to agent/skill file), `model`, and optional `description`. Hook agents receive the same context as the verifier (task spec, modified files, executor notes) and return a verdict:
+- **PASS**: Continue the pipeline.
+- **WARN**: Continue but include the warning in the wave report.
+- **BLOCK**: Stop this task's pipeline and launch the troubleshooter.
+
+If no hooks are configured (the default), those pipeline steps are skipped.
+
 ## Invariants — ALWAYS IN EFFECT
 
 These rules apply across ALL phases and modes. They are non-negotiable. Violating any invariant is a workflow failure.
@@ -114,14 +148,19 @@ For each wave:
 1. **Announce the wave**:
    > "Starting Wave [N]/[total]: [task names]. [P] tasks in parallel, [S] sequential."
 
-2. **Execute parallel-safe tasks concurrently**: Launch an **executor** agent for each `parallel-safe: true` task in the wave (max 5 concurrent; if the wave has more than 5 parallel-safe tasks, batch them into groups of 5). Each agent works independently. Provide each agent with:
+2. **Execute parallel-safe tasks concurrently**: For each `parallel-safe: true` task in the wave (max `execution.max-parallel-agents` concurrent from config, default 5; batch into groups if the wave exceeds this limit):
+
+   a. **Pre-execute hooks**: If `hooks.pre-execute` is non-empty, launch each hook agent in order with the task spec. If any returns BLOCK, skip this task and mark it blocked.
+   b. **Executor**: Launch an **executor** agent. Each agent works independently. Provide each agent with:
    - The leaf task's full `.md` content
    - The parent chain up to root (for project context)
    - The root vision for high-level understanding
    - Any completed tasks that this task depends on (for interface context)
    - The current state of the codebase (relevant existing files)
 
-3. **Verify parallel tasks as they complete**: As each executor finishes, IMMEDIATELY launch its **verifier** agent. Do NOT wait for all executors to finish. Verifiers are read-only and can run concurrently with other verifiers and with still-running executors. Provide each verifier with:
+   c. **Post-execute hooks**: After the executor finishes, if `hooks.post-execute` is non-empty, launch each hook agent in order (e.g., code review, linting). Provide hook agents with the task spec, modified files, and executor notes. If any returns BLOCK, skip verification and treat as a FAIL.
+
+3. **Verify parallel tasks as they complete**: As each executor (and its post-execute hooks) finishes, IMMEDIATELY launch its **verifier** agent. Run `agents.verifier.max-passes` verification passes (default: 1). Do NOT wait for all executors to finish. Verifiers are read-only and can run concurrently with other verifiers and with still-running executors. Provide each verifier with:
    - The original task spec (acceptance criteria, file list, testing plan)
    - The files that were created/modified
    - The executor's output/notes
@@ -132,9 +171,9 @@ For each wave:
 5. **Handle spec errors**: If an executor reports a spec error (task impossible, ambiguous, or contradicts the codebase), do NOT launch the verifier. Mark the task as blocked immediately, report the spec error to the user, and note that this requires a fractalplan revision. Continue with remaining tasks in the wave.
 
 6. **Handle verification results**:
-   - **PASS**: Update the task's frontmatter to `status: complete`. Record success.
-   - **PARTIAL**: Some criteria met, some not. Launch the **troubleshooter** agent to diagnose and fix. Re-verify after fix (max 2 retry rounds).
-   - **FAIL**: Launch the **troubleshooter** agent. If troubleshooter resolves it within 2 rounds, re-verify. If still failing after 2 rounds, mark as blocked and report to user.
+   - **PASS**: Run any `hooks.post-verify` agents. If all pass (or no hooks configured), update the task's frontmatter to `status: complete`. If any post-verify hook returns BLOCK, treat as a FAIL below.
+   - **PARTIAL**: Some criteria met, some not. Launch the **troubleshooter** agent to diagnose and fix. Re-verify after fix (max `agents.troubleshooter.max-passes` retry rounds from config, default 2).
+   - **FAIL**: Launch the **troubleshooter** agent. If troubleshooter resolves it within `agents.troubleshooter.max-passes` rounds, re-verify. If still failing, mark as blocked and report to user.
 
    **CRITICAL: Troubleshooter bypass prevention.** After a PARTIAL or FAIL verdict, you MUST launch the troubleshooter agent. Do NOT fix the code yourself, even if the fix seems obvious. The troubleshooter's structured diagnosis and minimal-diff approach prevents regressions that direct fixes introduce.
 
