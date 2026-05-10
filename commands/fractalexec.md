@@ -15,23 +15,24 @@ Parse `$ARGUMENTS` to determine the mode. If no argument is given, default to "r
 
 ### Mode: "status"
 If the argument is literally "status":
-1. Check if `.fractalplan/` exists in the current working directory
+1. Check if `.fractalplan/index.md` exists in the current working directory
 2. If it exists, run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/exec-status.sh` to display execution progress
-3. If it does not exist, inform the user no plan exists yet — suggest running `/fractalplan` first
+3. If ready leaves exist, also run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/dep-graph.sh` to display the current execution waves and next executable work. If there are no ready leaves, report that from the status summary.
+4. If it does not exist, inform the user no plan exists yet — suggest running `/fractalplan` first
 
 ### Mode: "plan"
 If the argument is literally "plan":
-1. Check if `.fractalplan/` exists. If not, inform the user.
+1. Check if `.fractalplan/index.md` exists. If not, inform the user.
 2. Run Phase 1 (ANALYZE) and Phase 2 (PREPARE) from the skill only.
 3. Present the full execution plan (waves, dependencies, environment check) without executing anything.
 4. This is a dry run — no code is written, no statuses change.
 
 ### Mode: "next"
 If the argument is literally "next":
-1. Check if `.fractalplan/` exists. If not, inform the user.
+1. Check if `.fractalplan/index.md` exists. If not, inform the user.
 2. Run Phase 1 (ANALYZE) to build the current dependency graph.
 3. Identify the next wave (first wave with unexecuted tasks whose dependencies are all `complete`).
-4. If no next wave exists (all done or all blocked), report that.
+4. If no next wave exists (all done, or remaining ready tasks are unschedulable because dependencies failed or are invalid), report that.
 5. Execute ONLY that wave using wave-by-wave mode (report results, then stop).
 6. Skip the execution gate — the user is explicitly asking for one wave only.
 
@@ -40,13 +41,13 @@ If the argument starts with "task":
 1. Extract the path after "task" (e.g., `01-foundation/02-setup/01-init-project`).
 2. Resolve it relative to `.fractalplan/`. Try both as a `.md` file and as a directory with `index.md`.
 3. Verify the node exists and is a leaf with `status: ready`.
-4. Verify ALL dependencies are `complete`. If not, list the unsatisfied dependencies and ask the user whether to proceed anyway or wait.
+4. Verify ALL dependencies are `complete`. If not, list the unsatisfied dependencies and stop; do not offer to proceed out of dependency order.
 5. Execute that single task: executor → verifier → (troubleshooter if needed).
 6. Report result.
 
 ### Mode: "resume"
 If the argument is literally "resume":
-1. Check if `.fractalplan/` exists. If not, inform the user.
+1. Check if `.fractalplan/index.md` exists. If not, inform the user.
 2. Run `exec-status.sh` to display current state.
 3. Load the configuration (base + project override). Rebuild the execution plan from remaining `ready` tasks (ignoring `complete` ones).
 4. Present the execution configuration (agent models, parallel limit, pipeline hooks) and remaining work:
@@ -72,7 +73,7 @@ If the argument starts with "verify":
 ### Mode: "run" (default — any other argument or no argument)
 The argument is either "run" explicitly or empty/absent. Follow the full fractalexec skill orchestration workflow:
 
-1. **Check for plan**: If `.fractalplan/` does not exist, inform the user:
+1. **Check for plan**: If `.fractalplan/index.md` does not exist, inform the user:
    > "No plan found. Create one first with `/fractalplan <project-spec>`."
 
 2. **Check plan readiness**: Walk the tree and count nodes by status. If there are no `ready` leaves:

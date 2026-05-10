@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cp fractalplan/agents/*.md agents/)",
+      "Bash(cp fractalexec/agents/*.md agents/)",
+      "Bash(cp fractalplan/commands/*.md commands/)",
+      "Bash(cp fractalexec/commands/*.md commands/)",
+      "Bash(cp fractalplan/scripts/*.sh scripts/)",
+      "Bash(git add *)",
+      "Bash(git commit *)"
+    ]
+  }
+}

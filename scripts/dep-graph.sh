@@ -9,7 +9,7 @@
 #   1 — no plan found
 #   2 — no ready tasks
 #   3 — dependency cycle detected
-#   4 — unresolvable dependency (target not found or not ready/complete)
+#   4 — unresolvable dependency (target not found, not a leaf, or not ready/complete)
 
 set -e
 
@@ -20,19 +20,64 @@ if [ ! -d "$PLAN_DIR" ]; then
     exit 1
 fi
 
+if [ ! -f "${PLAN_DIR}/index.md" ]; then
+    echo "ERROR: No plan root found at ${PLAN_DIR}/index.md" >&2
+    exit 1
+fi
+
 # Extract frontmatter field from a .md file
 get_field() {
     local file="$1" field="$2"
     sed -n '/^---$/,/^---$/p' "$file" 2>/dev/null | grep "^${field}:" | head -1 | sed "s/^${field}:[[:space:]]*//" | tr -d '"'
 }
 
-# Extract depends-on as a list (YAML array on one line: [a, b, c])
+# Extract depends-on as a list.
+# Supports both inline YAML arrays (`depends-on: [a, b]`) and block lists:
+#   depends-on:
+#     - a
+#     - b
 get_depends_on() {
     local file="$1"
-    local raw
-    raw=$(sed -n '/^---$/,/^---$/p' "$file" 2>/dev/null | grep "^depends-on:" | head -1 | sed 's/^depends-on:[[:space:]]*//')
-    # Parse YAML inline array: [item1, item2, item3] or []
-    echo "$raw" | tr -d '[]"' | tr ',' '\n' | sed 's/^[[:space:]]*//' | sed 's/[[:space:]]*$//' | grep -v '^$'
+    awk '
+        function trim(s) {
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
+            gsub(/^"|"$/, "", s)
+            return s
+        }
+        /^---$/ {
+            fm++
+            if (fm == 2) exit
+            next
+        }
+        fm == 1 {
+            if ($0 ~ /^depends-on:[[:space:]]*/) {
+                raw = $0
+                sub(/^depends-on:[[:space:]]*/, "", raw)
+                if (raw ~ /^\[/) {
+                    gsub(/[\[\]"]/, "", raw)
+                    n = split(raw, items, ",")
+                    for (i = 1; i <= n; i++) {
+                        item = trim(items[i])
+                        if (item != "") print item
+                    }
+                    in_depends = 0
+                } else {
+                    in_depends = 1
+                }
+                next
+            }
+            if (in_depends && $0 ~ /^[[:space:]]*-[[:space:]]*/) {
+                item = $0
+                sub(/^[[:space:]]*-[[:space:]]*/, "", item)
+                item = trim(item)
+                if (item != "") print item
+                next
+            }
+            if (in_depends && $0 !~ /^[[:space:]]/) {
+                in_depends = 0
+            }
+        }
+    ' "$file"
 }
 
 # Resolve a relative dependency path from a node's location to an absolute plan path
@@ -135,14 +180,23 @@ for task in "${READY_TASKS[@]}"; do
             has_errors=true
         elif [ -n "$dep" ]; then
             local_status="${TASK_STATUS[$dep]}"
+            local_type=""
             if [ -z "$local_status" ]; then
                 # Check if it exists at all
                 if [ -f "$dep" ]; then
                     local_status=$(get_field "$dep" "status")
+                    local_type=$(get_field "$dep" "type")
                 fi
+            else
+                local_type=$(get_field "$dep" "type")
+            fi
+            if [ -n "$local_type" ] && [ "$local_type" != "leaf" ]; then
+                echo "ERROR: Task '${TASKS[$task]}' depends on '$(basename "$dep" .md)' which is type '${local_type}' (dependencies must target leaf tasks)" >&2
+                has_errors=true
             fi
             if [ -n "$local_status" ] && [ "$local_status" != "ready" ] && [ "$local_status" != "complete" ]; then
-                echo "WARNING: Task '${TASKS[$task]}' depends on '$(basename "$dep" .md)' which has status '${local_status}' (not ready/complete)" >&2
+                echo "ERROR: Task '${TASKS[$task]}' depends on '$(basename "$dep" .md)' which has status '${local_status}' (not ready/complete)" >&2
+                has_errors=true
             fi
         fi
     done

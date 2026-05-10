@@ -168,9 +168,14 @@ Capture the project's high-level goals and constraints.
 1. Launch the **visionary** agent with the user's project spec. Provide the full user input and instruct the agent to draft a root `index.md` following the root node template from `references/file-format.md`.
    - **If feature mode**: Also provide the `codebase-knowledge.md` content. Instruct the visionary: "This is a feature for an existing project, not a new project. Frame the vision in terms of what this feature adds to the existing system. Success criteria should be scoped to the feature, not the whole product. Constraints should include existing architectural constraints from the knowledge document. Use the feature-mode root template variant from `references/file-format.md`."
 2. Write the visionary's output to `.fractalplan/index.md`.
-3. Present the vision to the user. Ask 3-5 targeted clarifying questions about scope, constraints, target users, and success criteria. Do not present a wall of text — be conversational.
-4. Iterate: incorporate user feedback, update `index.md`, re-present. Continue this loop for as long as the user provides feedback or changes.
-5. **Explicit approval checkpoint**: When you believe the vision is ready, you MUST ask the user a direct approval question. Use this exact pattern:
+3. Launch the **critic** agent with the draft root vision. Instruct it to review scope clarity, measurable success criteria, missing constraints, risky assumptions, and contradictions. The critic must not modify files.
+4. Resolve critic findings before asking for approval:
+   - If the critic raises CRITICAL findings, have the visionary revise the root vision, then re-run the critic.
+   - If the critic raises WARNING or NOTE findings, either incorporate them or record the deferral in `deferred-warnings`.
+   - After a complete structured review, update root frontmatter from `status: draft` to `status: reviewed`, set `critic-reviewed: true`, add `critic` to `agents-used`, and write a concise `## Critic Review` summary.
+5. Present the reviewed vision to the user. Ask 3-5 targeted clarifying questions about scope, constraints, target users, and success criteria. Do not present a wall of text — be conversational.
+6. Iterate: incorporate user feedback, update `index.md`, re-run critic review for material changes, and re-present. Continue this loop for as long as the user provides feedback or changes.
+7. **Explicit approval checkpoint**: When you believe the reviewed vision is ready, you MUST ask the user a direct approval question. Use this exact pattern:
 
    > "Here is the updated vision. [brief summary of what changed]. Do you approve this vision so I can move to strategic decomposition, or do you have more changes?"
 
@@ -178,7 +183,7 @@ Capture the project's high-level goals and constraints.
 
    NEVER treat partial feedback as approval. If the user says "looks good but change X" — that is feedback, not approval. Make the change and ask again.
 
-6. Only after explicit approval: set root status to `approved` in the frontmatter.
+8. Only after explicit approval: set root status from `reviewed` to `approved` in the frontmatter.
 
 ### Phase 2: STRATEGIC DECOMPOSITION — Interactive
 
@@ -188,15 +193,16 @@ Break the vision into 3-6 top-level sections.
 2. In parallel, launch the **researcher** agent for any nodes involving technology choices (frameworks, databases, hosting, third-party services). Provide the architect's proposal and ask the researcher to validate feasibility via web search.
 3. Launch the **critic** agent with the architect's proposal. Instruct it to find gaps, missing concerns, scope overlaps, and dependency issues. The critic must not modify files — it returns a structured review.
 4. If the critic raises critical issues, have the architect revise before presenting to the user.
-5. Present the Level 1 structure to the user with the critic's findings (warnings and notes). Show each section's name, purpose, and scope.
-6. Iterate with the user. Incorporate feedback and re-present until the user has no more changes.
-7. **Explicit approval checkpoint**: When the user has no more feedback, you MUST ask:
+5. Write the Level 1 directories and `index.md` files with `status: reviewed`, `critic-reviewed: true`, `agents-used` including `architect` and `critic`, and a populated `## Critic Review` section. Do NOT set them to `approved` yet.
+6. Present the Level 1 structure to the user with the critic's findings (warnings and notes). Show each section's name, purpose, and scope.
+7. Iterate with the user. Incorporate feedback, update the affected Level 1 files, re-run critic review for material changes, and re-present until the user has no more changes.
+8. **Explicit approval checkpoint**: When the user has no more feedback, you MUST ask:
 
    > "Here is the Level 1 structure: [list section names]. The critic raised [N warnings / no issues]. Do you approve this structure so I can proceed, or do you want changes?"
 
    Wait for explicit approval. Same rules as Phase 1: partial feedback is not approval. Make the change and re-ask.
 
-8. Only after explicit approval: create the Level 1 directories and `index.md` files. Set Level 1 nodes to `approved`.
+9. Only after explicit approval: set Level 1 node statuses from `reviewed` to `approved`.
 
 ### AUTONOMY GATE — Mandatory Stop Before Phase 3
 
@@ -222,7 +228,7 @@ You MUST wait for the user to respond in a SEPARATE message. Valid responses and
 
 NEVER interpret Phase 2 approval as implicit permission for autonomous work. NEVER combine the Phase 2 approval question and the autonomy mode question into the same message. These are two separate consent steps requiring two separate user responses.
 
-### Phase 3: AUTO-DECOMPOSE — Autonomous (only after autonomy gate approval)
+### Phase 3: DECOMPOSE — Autonomous or Supervised (only after autonomy gate decision)
 
 Recursively decompose each Level 1 branch into leaves.
 
@@ -233,22 +239,23 @@ For each approved Level 1 branch, run this loop:
 3. **Review**: Launch the **critic** to review the decomposition. Run `agents.critic.max-passes` review passes (default: 1). If configured for multiple passes, each pass focuses on a different concern category (structural, risk, completeness).
 3a. **Validate critic report**: Before accepting the critic's output, verify it is complete. A valid critic report MUST contain: (a) an explicit verdict on each proposed child node, (b) at least one concern category examined (structural, risk, or completeness), and (c) clear severity labels (CRITICAL/WARNING/NOTE) on every finding. If the critic report is missing any of these, re-launch the critic with explicit instruction to address the gaps. Do NOT proceed with an incomplete critic analysis.
 4. **Resolve**: If critic raises critical issues, have the architect revise (max `agents.architect.max-passes` rounds from config, default: 2). If still unresolved, flag for Phase 4.
-5. **Recurse**: For each child, return to step 1.
-6. **Validate leaves**: Launch the **critic** on each leaf node to verify it has acceptance criteria, file lists, and testing plan. Flag incomplete leaves for Phase 4.
+5. **Record review state**: For every child node accepted by the critic, write or update its file with `status: reviewed`, `critic-reviewed: true`, `agents-used` including the critic, and a concise `## Critic Review` section. Any deferred WARNING or NOTE must be added to `deferred-warnings`.
+6. **Recurse**: For each child, return to step 1. If a reviewed branch receives children, move that branch to `status: decomposed`.
+7. **Validate leaves**: Launch the **critic** on each leaf node to verify it has acceptance criteria, file lists, and testing plan. Flag incomplete leaves for Phase 4.
 
 **Parallelism**: Independent Level 1 branches can be decomposed concurrently via separate sub-agent chains. Launch them in parallel when possible.
 
 **Depth limit**: Maximum `planning.max-depth` levels from config (default: 5). If a node at the max depth still doesn't converge, the taskmaster creates it as a leaf with a note that it may need further breakdown during execution.
 
-**Progress Reporting**: Even though Phase 3 is autonomous, you MUST provide progress updates to the user. NEVER go silent during Phase 3.
+**Progress Reporting**: You MUST provide progress updates to the user. NEVER go silent during Phase 3.
 
-- At the start of Phase 3, tell the user: "Starting autonomous decomposition of [N] Level 1 branches. I'll report progress after each branch completes."
+- At the start of Phase 3, tell the user which mode is active: "Starting [autonomous/supervised] decomposition of [N] Level 1 branches. I'll report progress after each branch completes."
 - After completing each Level 1 branch: "[Branch name] decomposed: [N] nodes created across [M] levels. [Any critic warnings flagged for Phase 4.]"
 - If a branch hits 2 failed revision rounds with the critic: report immediately: "[Branch name]: Critic flagged unresolved issues after 2 revision rounds. Flagging for your review in Phase 4. Continuing with other branches."
 
-**Node Limits**: Monitor the total node count during autonomous decomposition.
-- **Soft limit** (`planning.node-limits.soft` from config, default 50): When the tree reaches this count, STOP autonomous decomposition and report to the user: "The plan has reached [N] nodes across all branches. [Summary]. Should I continue decomposing remaining branches, or would you like to review what exists so far?" You MUST wait for the user's explicit response before continuing. Do NOT resume decomposition until the user explicitly says to continue. This is a mandatory pause, not an informational message.
-- **Hard limit** (`planning.node-limits.hard` from config, default 100): STOP autonomous decomposition at this count regardless. Move directly to Phase 4 batch review. Inform the user: "The plan has reached [N] nodes. I've paused decomposition to avoid an unmanageably large tree. Let's review what we have and decide which areas need further decomposition."
+**Node Limits**: Monitor the total node count during Phase 3 decomposition.
+- **Soft limit** (`planning.node-limits.soft` from config, default 50): When the tree reaches this count, STOP decomposition and report to the user: "The plan has reached [N] nodes across all branches. [Summary]. Should I continue decomposing remaining branches, or would you like to review what exists so far?" You MUST wait for the user's explicit response before continuing. Do NOT resume decomposition until the user explicitly says to continue. This is a mandatory pause, not an informational message.
+- **Hard limit** (`planning.node-limits.hard` from config, default 100): STOP decomposition at this count regardless. Move directly to Phase 4 batch review. Inform the user: "The plan has reached [N] nodes. I've paused decomposition to avoid an unmanageably large tree. Let's review what we have and decide which areas need further decomposition."
 - If the plan naturally requires more than 100 nodes, the project scope may be too broad for a single plan tree. Suggest splitting into multiple plan trees (one per major workstream).
 
 ### Phase 4: BATCH REVIEW — Interactive
@@ -262,7 +269,11 @@ Present the complete tree for user approval.
    - Approve the entire tree
    - Request changes to specific branches (re-run Phase 3 on those branches)
    - Ask to re-decompose a section with different constraints
-5. After approval, set leaves to `ready` ONLY if they have been critic-validated. Before setting any leaf to `ready`, verify it has a recorded critic review (either from Phase 3 automatic validation or from a manual review triggered in this step). Leaves that were NOT critic-validated — including leaves added during Phase 4 revisions, leaves from branches where decomposition was halted early, or leaves where the critic report was incomplete — MUST be validated by the critic before receiving `ready` status. Run the critic on all unvalidated leaves before finalizing. Critic validation from Phase 3 carries forward for leaves that were already validated — do not re-run on those.
+5. After approval, finalize statuses without skipping the state machine:
+   - For reviewed leaves with valid critic review, first set `status: approved`, then set `status: ready`.
+   - For decomposed branches, keep `status: decomposed` and record Phase 4 approval in the Decisions Log or Critic Review section.
+   - Before setting any leaf to `ready`, verify it has `critic-reviewed: true` and a recorded critic review (either from Phase 3 automatic validation or from a manual review triggered in this step).
+   - Leaves that were NOT critic-validated — including leaves added during Phase 4 revisions, leaves from branches where decomposition was halted early, or leaves where the critic report was incomplete — MUST be validated by the critic before receiving `ready` status. Run the critic on all unvalidated leaves before finalizing. Critic validation from Phase 3 carries forward for leaves that were already validated — do not re-run on those.
 
 ### Phase 5: FINALIZE
 
@@ -270,12 +281,13 @@ Present the execution-ready summary.
 
 1. Count parallel execution groups: sets of leaves where `parallel-safe: true` and all dependencies are resolved.
 2. Identify the critical path: the longest chain of dependent leaves.
-3. Present a suggested execution order — which leaves to tackle first, which can run in parallel.
-4. Inform the user the plan is ready. Each leaf `.md` file is a self-contained task specification.
+3. Verify executable dependencies: every `depends-on` entry on a `ready` leaf MUST point to another leaf node, not a branch. If any branch-level planning dependency remains, expand it to the concrete leaf dependencies that must complete first before leaving Phase 5.
+4. Present a suggested execution order — which leaves to tackle first, which can run in parallel.
+5. Inform the user the plan is ready. Each leaf `.md` file is a self-contained task specification.
 
 ## Resuming an Existing Plan
 
-When `.fractalplan/` already exists, follow this procedure EXACTLY:
+When `.fractalplan/index.md` already exists, follow this procedure EXACTLY:
 
 1. **Inventory**: Walk the tree and categorize every node by status. Count nodes at each status level. Record which Level 1 branches have all leaves at `ready` or `complete` and which do not.
 

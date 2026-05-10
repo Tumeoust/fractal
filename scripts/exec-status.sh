@@ -12,6 +12,11 @@ if [ ! -d "$PLAN_DIR" ]; then
     exit 1
 fi
 
+if [ ! -f "${PLAN_DIR}/index.md" ]; then
+    echo "No plan root found at ${PLAN_DIR}/index.md"
+    exit 1
+fi
+
 # Status indicators — execution-focused view
 status_icon() {
     case "$1" in
@@ -130,10 +135,13 @@ walk_tree() {
     # Collect and sort children
     local children=()
 
-    # Leaf .md files (not index.md)
+    # Leaf .md files (not index.md, and only plan nodes with a type field)
     for f in "${dir}"/*.md; do
         [ -f "$f" ] || continue
         [ "$(basename "$f")" = "index.md" ] && continue
+        local ftype
+        ftype=$(get_field "$f" "type")
+        [ -z "$ftype" ] && continue
         children+=("file:$f")
     done
 

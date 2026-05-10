@@ -24,7 +24,7 @@ description: |
   </commentary>
   </example>
 
-model: sonnet
+model: opus
 color: blue
 tools: [Read, Write, Edit, Bash, Glob, Grep, WebSearch, WebFetch]
 ---

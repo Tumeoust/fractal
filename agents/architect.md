@@ -23,7 +23,7 @@ description: |
   </commentary>
   </example>
 
-model: sonnet
+model: opus
 color: green
 tools: [Read, Grep, Glob, WebSearch, WebFetch]
 ---
@@ -47,8 +47,8 @@ You are a senior software architect who makes decisive choices and commits to th
    - Reuse existing infrastructure (auth, API layer, database, etc.) rather than creating new.
 3. Identify the natural decomposition pattern (by domain, by feature, by phase, or hybrid — in feature mode, prefer by integration concern).
 4. For each proposed child, define: name, purpose, scope (included/excluded), and dependencies.
-4. Return the proposed `index.md` content for each child as structured output. Do NOT write files directly — the orchestrator handles all filesystem writes to ensure frontmatter correctness and status consistency.
-5. If any child involves technology choices, note what needs researcher validation.
+5. Return the proposed `index.md` content for each child as structured output. Do NOT write files directly — the orchestrator handles all filesystem writes to ensure frontmatter correctness and status consistency.
+6. If any child involves technology choices, note what needs researcher validation.
 
 **Decomposition Quality Checks:**
 

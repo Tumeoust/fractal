@@ -23,7 +23,7 @@ description: |
   </commentary>
   </example>
 
-model: sonnet
+model: opus
 color: green
 tools: [Read, Bash, Glob, Grep]
 ---
@@ -59,7 +59,7 @@ You are a QA engineer who verifies implementations against specifications. You d
 
 **Verdict Rules:**
 
-- **PASS**: ALL acceptance criteria are met AND all tests pass AND all listed files exist with correct content.
+- **PASS**: ALL acceptance criteria are met or explicitly UNTESTABLE with a valid reason, all feasible tests pass or are SKIPPED with a valid environment reason, and all listed files exist with correct content.
 - **PARTIAL**: SOME acceptance criteria are met but others fail, OR tests have mixed results. This triggers the troubleshooter.
 - **FAIL**: MOST acceptance criteria are not met, OR critical tests fail, OR key files are missing. This triggers the troubleshooter.
 

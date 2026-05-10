@@ -79,6 +79,30 @@ Shell scripts in `scripts/` are called by the orchestrator during plan/exec work
 - `exec-status.sh` — displays tree with execution results (used in fractalexec Phase 4 and status/resume)
 - `dep-graph.sh` — dependency graph analysis
 
+## Cross-Platform Strategy
+
+The plugin targets both Claude Code and Codex. The approach is **shared plan tree, platform-specific orchestrators**:
+
+- `.fractalplan/` tree format is the portable contract — pure markdown + YAML frontmatter, no platform coupling
+- Each platform gets its own orchestrator that reads/writes the same tree using native mechanisms
+- Claude Code orchestrator: `skills/*/SKILL.md` + `Agent` tool with `subagent_type`
+- Codex orchestrator: to be built after Claude Code version is verified working
+
+**What's already platform-agnostic** (no changes needed):
+- Plan tree format, status lifecycle, dependency resolution
+- Reference docs (decomposition rules, verification protocol, execution rules)
+- Configuration structure (`fractal.config.yaml`)
+- Critical invariants and approval gates
+- Shell scripts (bash, read YAML frontmatter)
+
+**What's Claude Code-specific** (needs a Codex counterpart):
+- Agent dispatch via `Agent` tool with `subagent_type` and `model` params
+- Tool names in agent frontmatter (`Read`, `Write`, `Edit`, `Bash`, `Glob`, `Grep`, `WebSearch`, `WebFetch`)
+- `${CLAUDE_PLUGIN_ROOT}` environment variable
+- Skill/command registration (`SKILL.md`, `commands/*.md`)
+
+**Sequencing**: Build and verify the Claude Code version first, then write the Codex orchestrator against the proven plan format.
+
 ## Critical Invariants
 
 These rules are enforced across both skills and must never be weakened:

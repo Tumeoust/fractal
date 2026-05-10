@@ -91,12 +91,14 @@ These do NOT get their own top-level branch. Instead:
 ### Valid Dependencies
 - Sibling nodes (same parent): `01-setup` depends on nothing, `02-feature` depends on `01-setup`
 - Cousin nodes (different parents, same grandparent): `02-core/01-auth` depends on `01-foundation/01-tech-stack`
-- Cross-branch at Level 1: `03-delivery` depends on `02-core`
+- Cross-branch leaf dependencies: `03-delivery/01-deploy.md` depends on `02-core/04-api-contract/03-openapi-schema`
+- Branch-level planning dependencies may appear on branch nodes while planning, but Phase 5 must expand them into concrete leaf dependencies before any affected leaf is marked `ready`
 
 ### Invalid Dependencies
 - Circular: A depends on B depends on A
 - Self-referential: A depends on A
 - Upward: A child depending on its own parent (implicit — parent must decompose before children exist)
+- Executable leaf depending on a branch directory or `index.md` instead of a concrete leaf task
 
 ### Dependency Detection
 The critic agent checks for:
@@ -115,9 +117,9 @@ The critic agent checks for:
 | 4h | Maximum for a leaf | Complex feature, 5-8 files |
 | >4h | Must decompose further | — |
 
-## Auto-Decomposition Behavior (Phase 3)
+## Phase 3 Decomposition Behavior
 
-During autonomous decomposition (Level 1+ → Leaves):
+During recursive Phase 3 decomposition (Level 1+ → leaves):
 
 Decomposition proceeds level-by-level within each branch. Complete ALL siblings at the current level before recursing into any child. The sequence for each branch is:
 
@@ -127,7 +129,7 @@ Decomposition proceeds level-by-level within each branch. Complete ALL siblings 
 4. If critic raises **warnings** or **notes**: the architect MUST acknowledge each warning with a one-line response stating whether it will be addressed now (with a brief fix) or deferred to Phase 4 (with justification for why deferral is safe). Unacknowledged warnings are treated as unresolved critical issues. After acknowledgment, proceed to the next step. All deferred warnings MUST appear in the node's frontmatter `deferred-warnings` field for Phase 4 review.
 5. If 2 revision rounds fail to resolve critical issues: stop decomposing that branch, flag for user intervention
 6. Once all siblings at this level are accepted, recurse into each sibling that is not yet a leaf (apply this same sequence to each)
-7. Independent Level 1 branches decompose in parallel via sub-agents
+7. Independent Level 1 branches decompose in parallel via sub-agents when the selected Phase 3 mode allows it
 
 ## Aggregate Limits
 

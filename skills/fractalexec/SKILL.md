@@ -46,12 +46,17 @@ Custom agents can be injected at defined points in the per-task execution pipeli
     pre-execute hooks → executor → post-execute hooks → verifier → post-verify hooks
                                                                  ↘ (on PARTIAL/FAIL) troubleshooter
 
-Each hook entry specifies `name`, `prompt` (path to agent/skill file), `model`, and optional `description`. Hook agents receive the same context as the verifier (task spec, modified files, executor notes) and return a verdict:
+Each hook entry specifies `name`, `prompt` (path to agent/skill file), `model`, and optional `description`. Hook context depends on the stage:
+- `pre-execute`: task spec, resolved dependencies, relevant existing files, and environment notes.
+- `post-execute`: task spec, modified files, executor notes, and relevant existing files.
+- `post-verify`: task spec, modified files, executor notes, and verifier report.
+
+Hook agents return a verdict:
 - **PASS**: Continue the pipeline.
 - **WARN**: Continue but include the warning in the wave report.
-- **BLOCK**: Stop this task's pipeline and launch the troubleshooter.
+- **BLOCK**: Stop this task's pipeline. For `post-execute` and `post-verify`, launch the troubleshooter when the block is repairable by code changes. For `pre-execute`, record the task as blocked for this run and report the plan/environment issue; there is no implementation to troubleshoot yet.
 
-If no hooks are configured (the default), those pipeline steps are skipped.
+If a hook list is empty, that pipeline step is skipped. The default config includes a post-execute `code-review` hook.
 
 ## Invariants — ALWAYS IN EFFECT
 
@@ -62,9 +67,9 @@ These rules apply across ALL phases and modes. They are non-negotiable. Violatin
 3. **Verification is mandatory**. NEVER mark a task `complete` without the verifier agent confirming acceptance criteria are met. The executor's self-assessment is not sufficient — the verifier is a separate agent with a separate perspective.
 4. **One status transition per task**. Tasks go `ready` → `complete`. There is no intermediate "in-progress" status in the frontmatter — track execution state internally, not in the plan files. Only write `complete` to the frontmatter after verification passes.
 5. **Never modify the plan**. Fractalexec does NOT edit task descriptions, acceptance criteria, file lists, or any plan content. It reads the plan and implements it. If a task spec is wrong or incomplete, STOP and tell the user to fix it via fractalplan. The only frontmatter field fractalexec writes is `status: complete`.
-6. **Fail loudly**. If a task fails execution or verification, do NOT silently skip it and move on. Report the failure immediately with context. Downstream tasks that depend on it are now blocked — report that too.
-7. **Checkpoint after every wave**. After completing each wave, report progress to the user: what completed, what failed, what is next. **Exception**: In full-auto mode, checkpoints are suppressed — the user chose no interruptions. Full-auto ONLY stops on blockers requiring user intervention (environment errors, spec errors, or tasks that remain failed after all troubleshooter retries with downstream tasks now blocked).
-8. **Respect the file list**. The executor MUST create/modify ONLY the files listed in the task's "Files to Create/Modify" section. If the executor discovers additional files are needed beyond those listed, it MUST NOT create them. This is a spec error — the task specification is incomplete. The executor MUST stop execution of that task, report the missing files it believes are needed, and flag the task as blocked with reason "spec error: additional files required." The plan must be revised via fractalplan to add the missing files before re-execution.
+6. **Fail loudly**. If a task fails execution or verification, do NOT silently skip it and move on. Report the failure immediately with context. Downstream tasks that depend on it are blocked for the current run — report that too.
+7. **Checkpoint after every wave**. After completing each wave, compute a checkpoint: what completed, what failed, what is next. Report it in wave-by-wave and task-by-task modes. **Exception**: In full-auto mode, checkpoint output is suppressed — the user chose no interruptions. Full-auto ONLY stops on blockers requiring user intervention (environment errors, spec errors, or tasks that remain failed after all troubleshooter retries with downstream tasks now blocked).
+8. **Respect the file list**. The executor MUST create/modify ONLY the files listed in the task's "Files to Create/Modify" section. If the executor discovers additional files are needed beyond those listed, it MUST NOT create them. This is a spec error — the task specification is incomplete. The executor MUST stop execution of that task, report the missing files it believes are needed, and record the task as blocked for this run with reason "spec error: additional files required." The plan must be revised via fractalplan to add the missing files before re-execution.
 9. **Orchestrator is code-read-only**. The orchestrator (main Claude context) NEVER directly creates or modifies project source files. ALL code changes go through executor or troubleshooter agents. The orchestrator only writes to `.fractalplan/` frontmatter (status updates). If you catch yourself writing code without being inside an executor or troubleshooter agent, STOP — you are violating the workflow.
 10. **One executor per leaf**. Each leaf task gets its own executor agent invocation. NEVER combine multiple tasks into a single agent call, even if they seem related or small. Each task has its own acceptance criteria and must be independently verifiable.
 11. **Frontmatter update protocol**. When updating a task's status to `complete`, use the Edit tool to replace ONLY the `status: ready` line with `status: complete` in the task's frontmatter. Never rewrite the entire plan file. This prevents accidental clobbering of plan content.
@@ -83,10 +88,10 @@ It does NOT modify plan content, restructure the tree, or create new plan nodes.
 
 Before any execution, build a complete picture of the plan state.
 
-1. **Check for plan**: Verify `.fractalplan/` exists. If not, inform the user to create one with fractalplan.
+1. **Check for plan**: Verify `.fractalplan/index.md` exists. If not, inform the user to create one with fractalplan. A config-only `.fractalplan/` directory is not an executable plan.
 2. **Walk the tree**: Read every node in `.fractalplan/`. Parse frontmatter for each. Build an in-memory model of: all nodes, their types, statuses, depths, and dependency edges.
 3. **Collect executable tasks**: Filter to leaf nodes with `status: ready`. These are the execution candidates.
-4. **Validate dependencies**: For each `ready` leaf, resolve its `depends-on` paths. Verify each target exists and is either `ready` or `complete`. Flag any dependency that points to a non-existent node, a node that is not `ready`/`complete`, or creates a cycle.
+4. **Validate dependencies**: For each `ready` leaf, resolve its `depends-on` paths. Verify each target exists, is a leaf node, and is either `ready` or `complete`. Flag any dependency that points to a non-existent node, a branch/index node, a node that is not `ready`/`complete`, or creates a cycle.
 5. **Build the dependency graph**: Construct a directed acyclic graph (DAG) of `ready` tasks. Edges go from dependency → dependent.
 6. **Compute execution waves**: Topologically sort the DAG. Group tasks into waves where wave N contains all tasks whose dependencies are ALL satisfied by waves 0..N-1. Within each wave, mark which tasks are `parallel-safe: true` (can run concurrently) vs `parallel-safe: false` (must run sequentially within the wave).
 7. **Present the execution configuration and plan** to the user. Fill in all bracketed values from the loaded config:
@@ -171,7 +176,7 @@ For each wave:
 
 2. **Execute parallel-safe tasks concurrently**: For each `parallel-safe: true` task in the wave (max `execution.max-parallel-agents` concurrent from config, default 5; batch into groups if the wave exceeds this limit):
 
-   a. **Pre-execute hooks**: If `hooks.pre-execute` is non-empty, launch each hook agent in order with the task spec. If any returns BLOCK, skip this task and mark it blocked.
+   a. **Pre-execute hooks**: If `hooks.pre-execute` is non-empty, launch each hook agent in order with the task spec, resolved dependencies, relevant existing files, and environment notes. If any returns BLOCK, skip this task and record it as blocked for this run.
    b. **Executor**: Launch an **executor** agent. Each agent works independently. Provide each agent with:
    - The leaf task's full `.md` content
    - The parent chain up to root (for project context)
@@ -179,7 +184,7 @@ For each wave:
    - Any completed tasks that this task depends on (for interface context)
    - The current state of the codebase (relevant existing files)
 
-   c. **Post-execute hooks**: After the executor finishes, if `hooks.post-execute` is non-empty, launch each hook agent in order (e.g., code review, linting). Provide hook agents with the task spec, modified files, and executor notes. If any returns BLOCK, skip verification and treat as a FAIL.
+   c. **Post-execute hooks**: After the executor finishes, if `hooks.post-execute` is non-empty, launch each hook agent in order (e.g., code review, linting). Provide hook agents with the task spec, modified files, executor notes, and relevant existing files. If any returns BLOCK, skip verification and treat as a FAIL if the issue is repairable by code changes; otherwise record the task as blocked for this run and report the hook's reason.
 
 3. **Verify parallel tasks as they complete**: As each executor (and its post-execute hooks) finishes, IMMEDIATELY launch its **verifier** agent. Run `agents.verifier.max-passes` verification passes (default: 1). Do NOT wait for all executors to finish. Verifiers are read-only and can run concurrently with other verifiers and with still-running executors. Provide each verifier with:
    - The original task spec (acceptance criteria, file list, testing plan)
@@ -189,16 +194,16 @@ For each wave:
 
 4. **Execute sequential tasks one at a time**: After all parallel tasks in the wave complete execution AND verification, execute sequential tasks (`parallel-safe: false`) one at a time. For each sequential task, run executor then immediately verifier before moving to the next.
 
-5. **Handle spec errors**: If an executor reports a spec error (task impossible, ambiguous, or contradicts the codebase), do NOT launch the verifier. Mark the task as blocked immediately, report the spec error to the user, and note that this requires a fractalplan revision. Continue with remaining tasks in the wave.
+5. **Handle spec errors**: If an executor reports a spec error (task impossible, ambiguous, or contradicts the codebase), do NOT launch the verifier. Record the task as blocked for this run, report the spec error to the user, and note that this requires a fractalplan revision. Continue with remaining tasks in the wave.
 
 6. **Handle verification results**:
-   - **PASS**: Run any `hooks.post-verify` agents. If all pass (or no hooks configured), update the task's frontmatter to `status: complete`. If any post-verify hook returns BLOCK, treat as a FAIL below.
+   - **PASS**: Run any `hooks.post-verify` agents. If all pass (or the hook list is empty), update the task's frontmatter to `status: complete`. If any post-verify hook returns BLOCK, treat as a FAIL below.
    - **PARTIAL**: Some criteria met, some not. Launch the **troubleshooter** agent to diagnose and fix. Re-verify after fix (max `agents.troubleshooter.max-passes` retry rounds from config, default 2).
-   - **FAIL**: Launch the **troubleshooter** agent. If troubleshooter resolves it within `agents.troubleshooter.max-passes` rounds, re-verify. If still failing, mark as blocked and report to user.
+   - **FAIL**: Launch the **troubleshooter** agent. If troubleshooter resolves it within `agents.troubleshooter.max-passes` rounds, re-verify. If still failing, record the task as blocked for this run and report to user.
 
    **CRITICAL: Troubleshooter bypass prevention.** After a PARTIAL or FAIL verdict, you MUST launch the troubleshooter agent — even in full-auto mode, even if the fix seems obvious, even if it would be "faster" to fix it inline. Do NOT fix the code yourself under ANY execution mode. The troubleshooter's structured diagnosis and minimal-diff approach prevents regressions that direct fixes introduce. Bypassing the troubleshooter is a workflow violation regardless of execution mode.
 
-7. **Wave checkpoint**: After all tasks in the wave are processed, report:
+7. **Wave checkpoint**: After all tasks in the wave are processed, prepare this checkpoint:
 
    > "Wave [N] complete:
    > - Completed: [task names]
@@ -214,7 +219,7 @@ For each wave:
 
 9. **Failure cascade handling**: If a task in wave N fails and cannot be resolved:
    - Identify all downstream tasks that transitively depend on the failed task.
-   - Mark them as blocked (do NOT attempt execution).
+   - Record them as blocked for the current run (do NOT attempt execution).
    - Continue executing other tasks in subsequent waves that are NOT blocked.
    - Report the cascade clearly: "Task X failed → blocking tasks Y, Z."
 
@@ -302,7 +307,7 @@ See the "Invariants — ALWAYS IN EFFECT" section above for the full, enforceabl
 - ALWAYS verify before marking complete — executor self-assessment is not enough
 - NEVER modify the plan — only set `status: complete` in frontmatter
 - FAIL loudly — never silently skip failed tasks
-- CHECKPOINT after every wave — even in full auto mode
+- CHECKPOINT after every wave internally; suppress checkpoint output in full-auto unless a blocker requires user input
 - RESPECT the file list — implement what the plan says, flag deviations
 - ORCHESTRATOR writes no code — only agents implement
 - ONE executor per leaf — never batch tasks

@@ -40,14 +40,16 @@ title: "Human-readable title"    # Displayed in tree views
 status: draft                    # Current lifecycle state
 depth: 0                         # Level in tree (root = 0)
 agents-used: []                  # Which agents contributed
+critic-reviewed: false           # Set true only after structured critic review
+deferred-warnings: []            # Critic warnings intentionally deferred to Phase 4/user review
 ---
 ```
 
-### Root Node (additional fields — feature mode)
+### Root Node (additional fields)
 
 ```yaml
-planning-mode: new-project | feature    # How this plan was initiated
-codebase-root: "/path/to/project"       # Feature mode only: path to existing codebase
+planning-mode: new-project | feature    # Required on root: how this plan was initiated
+codebase-root: "/path/to/project"       # Feature mode only
 ```
 
 ### Branch Nodes (additional fields)
@@ -73,11 +75,11 @@ draft → reviewed → approved → decomposed (branch) or ready (leaf) → comp
 | Status | Meaning | Who sets it |
 |--------|---------|-------------|
 | `draft` | Initial content written | Agent (visionary/architect/taskmaster) |
-| `reviewed` | Critic has challenged it | Critic agent |
+| `reviewed` | Critic has challenged it | Orchestrator after critic agent returns a structured review |
 | `approved` | User has signed off | Orchestrator after user approval |
 | `decomposed` | Children created | Orchestrator after architect creates children |
 | `ready` | Leaf task, fully specified | Orchestrator after critic validates leaf |
-| `complete` | Work done | User/executor marks during implementation |
+| `complete` | Work done and verified | Fractalexec after verifier PASS, or a user/manual process after equivalent verification |
 
 ### Status Transition Enforcement
 
@@ -85,20 +87,20 @@ The lifecycle is a strict state machine. The following transitions are the ONLY 
 
 | From | To | Required Condition |
 |------|----|--------------------|
-| `draft` | `reviewed` | Critic agent has returned a structured review for this node |
+| `draft` | `reviewed` | Critic agent has returned a structured review for this node; set `critic-reviewed: true` and add `critic` to `agents-used` |
 | `reviewed` | `approved` | User has given explicit verbal approval in the conversation |
 | `approved` | `decomposed` | Child nodes have been created in the filesystem |
 | `approved` | `ready` | Node is a leaf AND critic has validated leaf completeness |
-| `reviewed` | `decomposed` | Phase 3 autonomous mode only: branch created children during auto-decompose |
-| `ready` | `complete` | Implementation is done (set by user/executor, NOT the planner) |
+| `reviewed` | `decomposed` | Phase 3 only: branch created children during recursive decomposition before final batch approval |
+| `ready` | `complete` | Implementation is done and verified (set by fractalexec or user/manual execution, NOT the planner) |
 
 **Invalid transitions** (NEVER do these):
 - `draft` → `approved` (skips critic review)
 - `draft` → `ready` (skips both review and approval)
 - `draft` → `decomposed` (skips review and approval)
-- `reviewed` → `ready` (skips user approval for non-Phase-3 nodes)
+- `reviewed` → `ready` (skips user approval)
 
-**Phase 3 exception**: During autonomous decomposition (Phase 3), the `reviewed → approved` transition is deferred to Phase 4 batch review, since Phase 3 has no user interaction. Nodes in Phase 3 transition through: `draft` → `reviewed` → `decomposed` (for branches that get children) or remain at `reviewed` (for leaves, which await Phase 4 batch approval to reach `ready`). The `approved` status is set only after the user reviews in Phase 4.
+**Phase 3 exception**: During recursive Phase 3 decomposition, the `reviewed → approved` transition is deferred to Phase 4 batch review unless the user explicitly approves a supervised branch review earlier. Nodes in Phase 3 transition through: `draft` → `reviewed` → `decomposed` (for branches that get children) or remain at `reviewed` (for leaves, which await Phase 4 batch approval). Branches that have already reached `decomposed` do not move backward to `approved`; Phase 4 approval is recorded in their Decisions Log or Critic Review section while status remains `decomposed`. Leaves move `reviewed → approved → ready` after Phase 4 approval and final critic validation.
 
 ## Templates
 
@@ -110,7 +112,10 @@ type: root
 title: "Project Name"
 status: draft
 depth: 0
+planning-mode: new-project
 agents-used: [visionary]
+critic-reviewed: false
+deferred-warnings: []
 ---
 
 # Project Name
@@ -134,6 +139,9 @@ Who benefits and how.
 ## Decisions Log
 | Decision | Rationale | Agent | Date |
 |----------|-----------|-------|------|
+
+## Critic Review
+Pending.
 ```
 
 ### Root Node Template (Feature Mode Variant)
@@ -147,6 +155,8 @@ depth: 0
 planning-mode: feature
 codebase-root: "/path/to/project"
 agents-used: [explorer, visionary]
+critic-reviewed: false
+deferred-warnings: []
 ---
 
 # Feature: Feature Name
@@ -175,6 +185,9 @@ Who benefits and how this changes their experience with the existing product.
 ## Decisions Log
 | Decision | Rationale | Agent | Date |
 |----------|-----------|-------|------|
+
+## Critic Review
+Pending.
 ```
 
 ### Branch Node Template
@@ -187,6 +200,8 @@ status: draft
 depth: 1
 depends-on: []
 agents-used: [architect]
+critic-reviewed: false
+deferred-warnings: []
 ---
 
 # Section Name
@@ -225,6 +240,8 @@ depends-on: []
 parallel-safe: true
 estimated-effort: "2h"
 agents-used: [taskmaster]
+critic-reviewed: false
+deferred-warnings: []
 ---
 
 # Task Name
@@ -255,6 +272,9 @@ Clear, one-paragraph description of what to build.
 - Integration: ...
 - Manual: ...
 
+## Critic Review
+Pending.
+
 ## Notes
 Context, gotchas, or caveats.
 ```
@@ -273,6 +293,7 @@ depends-on:
 ```
 
 Rules:
-- Path points to the node (directory name for branches, filename without `.md` for leaves)
+- Executable leaf dependencies MUST point to leaf nodes (filename without `.md`)
+- Branch nodes may temporarily declare branch-level planning dependencies, but Phase 5 MUST expand or replace them with concrete leaf dependencies before any leaf is marked `ready`
 - No circular dependencies allowed
-- Dependencies should reference sibling or cousin nodes, not deeply nested cross-tree paths
+- Dependencies should reference sibling or cousin leaf nodes, not deeply nested cross-tree paths

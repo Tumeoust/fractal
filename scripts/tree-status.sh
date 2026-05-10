@@ -12,6 +12,11 @@ if [ ! -d "$PLAN_DIR" ]; then
     exit 1
 fi
 
+if [ ! -f "${PLAN_DIR}/index.md" ]; then
+    echo "No plan root found at ${PLAN_DIR}/index.md"
+    exit 1
+fi
+
 # Status indicators
 status_icon() {
     case "$1" in

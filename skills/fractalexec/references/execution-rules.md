@@ -5,11 +5,12 @@
 ### Building the Dependency Graph
 
 1. **Collect all `ready` leaves**: Walk the `.fractalplan/` tree. For each leaf node with `status: ready`, record its path and `depends-on` list.
-2. **Resolve dependency paths**: Each `depends-on` entry is a relative path from the node's location. Resolve it to an absolute path within `.fractalplan/`. If it points to a directory, the target is that directory's `index.md`. If it points to a file, append `.md` if not present.
+2. **Resolve dependency paths**: Each `depends-on` entry is a relative path from the node's location. Resolve it to an absolute path within `.fractalplan/`. Executable dependencies must resolve to leaf `.md` files. A dependency that resolves to a directory or `index.md` is a planning artifact that should have been expanded during fractalplan Phase 5; report it as a plan error.
 3. **Classify dependency status**: For each resolved dependency target:
    - `complete` → satisfied, no action needed
    - `ready` → not yet satisfied, must be scheduled before this task
    - Any other status → the plan is not fully ready. Report to user.
+   - Any non-leaf target → the plan is not execution-ready. Report to user.
 4. **Detect cycles**: Traverse the dependency graph. If any cycle is found, STOP and report. Cycles make execution impossible.
 5. **Build the DAG**: Nodes are `ready` tasks. Edges go from dependency → dependent (task A must complete before task B can start).
 
@@ -46,25 +47,25 @@ Tasks in wave N+1 may depend on specific tasks in wave N (not necessarily all of
 
 | Category | Action | Blocks Downstream? |
 |----------|--------|-------------------|
-| **Execution failure** | Executor could not complete the implementation steps | Yes — troubleshooter gets 2 attempts |
-| **Verification failure (PARTIAL)** | Some criteria pass, some fail | Yes — troubleshooter gets 2 attempts |
-| **Verification failure (FAIL)** | Most criteria fail | Yes — troubleshooter gets 1 attempt, then escalate |
+| **Execution failure** | Executor could not complete the implementation steps | Yes — troubleshooter gets `agents.troubleshooter.max-passes` attempts |
+| **Verification failure (PARTIAL)** | Some criteria pass, some fail | Yes — troubleshooter gets `agents.troubleshooter.max-passes` attempts |
+| **Verification failure (FAIL)** | Most criteria fail | Yes — troubleshooter gets `agents.troubleshooter.max-passes` attempts |
 | **Spec error** | Task spec is wrong or impossible | Yes — escalate to user immediately |
 | **Environment error** | Missing tool, wrong version, permission issue | Pause all — ask user to fix environment |
 
 ### Retry Protocol
 
 1. **Round 1**: After verification failure, launch troubleshooter. Troubleshooter diagnoses and fixes. Re-run verifier.
-2. **Round 2**: If still failing, launch troubleshooter again with both the original failure and the round-1 fix attempt as context. Re-run verifier.
-3. **Escalate**: If still failing after 2 rounds, mark the task as blocked. Report to user with full context: original failure, round-1 fix, round-2 fix, current state.
+2. **Additional rounds**: If still failing, launch troubleshooter again with all previous failure reports and fix attempts as context. Re-run verifier after each attempt.
+3. **Escalate**: If still failing after `agents.troubleshooter.max-passes` rounds, record the task as blocked for the current run. Report to user with full context: original failure, each fix attempt, and current state.
 
 ### Failure Cascade
 
-When a task is marked as blocked:
+When a task is blocked for the current run:
 
 1. Find all tasks that have it in their `depends-on` (direct dependents).
 2. Find all tasks that transitively depend on those (transitive dependents).
-3. Mark all of them as blocked for this execution run.
+3. Record all of them as blocked for this execution run.
 4. Report the full cascade: "Task X blocked → Y, Z blocked (direct) → W blocked (transitive)."
 5. Continue executing non-blocked tasks in subsequent waves.
 

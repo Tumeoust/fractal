@@ -23,7 +23,7 @@ description: |
   </commentary>
   </example>
 
-model: opus
+model: sonnet
 color: blue
 tools: [Read, Glob, Grep, Bash]
 ---

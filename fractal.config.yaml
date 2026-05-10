@@ -65,7 +65,7 @@ planning:
     max: 6                  # maximum children per decomposition
   node-limits:
     soft: 50                # pause and ask user at this count
-    hard: 100               # stop autonomous decomposition at this count
+    hard: 100               # stop decomposition at this count
 
 # Workflow parameters for fractalexec
 execution:
@@ -83,13 +83,17 @@ execution:
 #   model:       opus | sonnet | haiku
 #   description: what this hook does (shown in wave reports)
 #
-# Hook agents receive: task spec, modified files list, and executor notes.
+# Hook agents receive context appropriate to their stage:
+#   pre-execute: task spec, resolved dependencies, relevant files, environment notes
+#   post-execute: task spec, modified files list, executor notes, relevant files
+#   post-verify: task spec, modified files list, executor notes, verifier report
 # They must return a verdict:
 #   PASS  — continue the pipeline
 #   WARN  — continue, but include the warning in the wave report
-#   BLOCK — stop this task's pipeline, launch troubleshooter
+#   BLOCK — stop this task's pipeline; post-execute/post-verify may launch troubleshooter
 #
-# If a hook list is empty (the default), that pipeline step is skipped.
+# If a hook list is empty, that pipeline step is skipped.
+# The default config runs the post-execute code-review hook.
 hooks:
   pre-execute: []           # before executor starts
   post-execute:             # after executor, before verifier
