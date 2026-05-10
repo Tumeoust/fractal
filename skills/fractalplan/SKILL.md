@@ -1,0 +1,255 @@
+---
+name: fractalplan
+description: "This skill should be used when the user wants to plan a software project from scratch, plan a new feature for an existing project, decompose a project into tasks, create a project roadmap, break down a large feature into implementation steps, or structure a complex build. Activate when the user says things like 'plan this project', 'help me break this down', 'I want to build X from scratch', 'create a project plan', 'decompose this into tasks', 'what's the implementation roadmap', 'add X to my app', 'plan the search feature', 'I need to add notifications to this project', or any request that involves going from a high-level idea to structured, actionable implementation steps. Also activate when the user mentions 'fractalplan', 'plan tree', or 'recursive planning'."
+version: 1.0.0
+---
+
+# Fractalplan: Recursive Decomposition Planning
+
+Fractalplan transforms a project spec into a tree of `.md` files where every leaf is an execution-ready task. The tree decomposes recursively — vision → strategy → tactics → atomic tasks — with different agent perspectives at each level.
+
+## Core Concept
+
+Planning is fractal: each level looks similar but adds specificity. A root vision splits into 3-6 strategic sections, each splits into tactical components, each splits into atomic leaf tasks. The process stops when a node represents 1-4 hours of focused work with clear acceptance criteria.
+
+Six agents provide different perspectives:
+- **Explorer** (Phase 0, feature mode only): Codebase understanding — the "what exists"
+- **Visionary** (Level 0): Goals, users, constraints — the "why"
+- **Architect** (Level 1-2): System design, component boundaries — the "how"
+- **Critic** (every level): Gaps, risks, over-engineering — the "what if"
+- **Researcher** (Level 1-2): Web-validated tech choices — the "is this real"
+- **Taskmaster** (leaves): Atomic task definitions — the "what exactly"
+
+## Planning Modes
+
+Fractalplan supports two planning modes:
+
+### New Project Mode (default)
+Planning from scratch. No existing codebase to account for. The full Phase 1-5 flow runs as described below.
+
+### Feature Mode
+Planning a feature for an existing codebase. Adds **Phase 0 (Codebase Exploration)** before Phase 1. All subsequent phases receive the codebase knowledge document as additional context, and agents are instructed to respect existing architecture rather than designing from scratch.
+
+The mode is determined at the start of a new plan and recorded in the root `index.md` frontmatter as `planning-mode: new-project` or `planning-mode: feature`.
+
+## Invariants — ALWAYS IN EFFECT
+
+These rules apply across ALL phases, including autonomous Phase 3. They are non-negotiable. Violating any invariant is a workflow failure.
+
+1. **Critic review is mandatory**. NEVER skip critic review at any decomposition level. Every node that gets decomposed MUST be reviewed by the critic first. No exceptions.
+2. **Roles are separate**. The architect makes decisions; the critic challenges them. NEVER combine these into a single agent call. NEVER have the architect self-review.
+3. **Researcher is scoped**. The researcher activates ONLY for technology choices (frameworks, libraries, hosting, third-party services). Do NOT launch the researcher for every node.
+4. **Status transitions are strict**. Follow the state machine defined in `references/file-format.md`. NEVER skip states. NEVER set `approved` without explicit user approval. NEVER set `ready` without critic validation.
+5. **Leaf completeness is non-negotiable**. Every leaf task MUST have: acceptance criteria, file list, implementation steps, and testing plan. If ANY are missing, the critic MUST reject the leaf. The orchestrator MUST NOT mark it `ready`.
+6. **User approval is explicit**. At every approval checkpoint (end of Phase 1, end of Phase 2, autonomy gate, end of Phase 4), you MUST ask a direct question and wait for a direct answer. Inferred approval is not approval. NEVER treat partial feedback ("looks good but change X") as approval — that is feedback.
+7. **Frontmatter is always current**. Update node frontmatter `status` immediately after each state transition. NEVER leave a node at `draft` after the critic has reviewed it. NEVER leave a node at `reviewed` after the user has approved it.
+8. **Low-engagement responses**. If the user responds with non-committal answers ("ok", "sure", "whatever", "you decide") to an approval checkpoint, do NOT treat this as approval. State your recommendation clearly: "Based on our discussion, I recommend approving this as-is. If you agree, please confirm with 'yes, approve it' so I can proceed." If the user explicitly says "just decide for me" or "I trust you, go ahead": treat this as approval but log it in the node's Decisions Log with the note "User deferred approval to orchestrator."
+
+## Output
+
+A `.fractalplan/` directory in the project root containing a tree of `.md` files. Read `references/file-format.md` for the complete specification including frontmatter schema and templates.
+
+## Orchestration Workflow
+
+### Phase 0: CODEBASE EXPLORATION — Feature Mode Only
+
+*Skip this phase entirely if planning-mode is `new-project`.*
+
+Understand the existing codebase before planning a feature.
+
+1. Launch the **explorer** agent with:
+   - The user's feature spec (verbatim)
+   - The codebase root path
+   - Instruction: "Explore the codebase to understand architecture, patterns, and files relevant to this feature. Produce a codebase knowledge document following the template in `references/knowledge-document.md`."
+2. Write the explorer's output to `.fractalplan/codebase-knowledge.md`.
+3. Present a summary to the user:
+
+   > "I've explored the codebase. Here's what I found:
+   > - **Tech stack**: [summary]
+   > - **Relevant modules**: [list]
+   > - **Key files likely affected**: [list]
+   > - **Existing patterns to follow**: [summary]
+   >
+   > Does this look accurate? Is there anything I missed or got wrong about the codebase?"
+
+4. Iterate with user feedback. The user may point out areas the explorer missed or misunderstood. Update `codebase-knowledge.md` accordingly.
+5. **No formal approval gate** — this is informational context-building, not a plan artifact. Once the user is satisfied the understanding is correct, proceed to Phase 1.
+
+### Phase 1: VISION — Interactive
+
+Capture the project's high-level goals and constraints.
+
+1. Launch the **visionary** agent with the user's project spec. Provide the full user input and instruct the agent to draft a root `index.md` following the root node template from `references/file-format.md`.
+   - **If feature mode**: Also provide the `codebase-knowledge.md` content. Instruct the visionary: "This is a feature for an existing project, not a new project. Frame the vision in terms of what this feature adds to the existing system. Success criteria should be scoped to the feature, not the whole product. Constraints should include existing architectural constraints from the knowledge document. Use the feature-mode root template variant from `references/file-format.md`."
+2. Write the visionary's output to `.fractalplan/index.md`.
+3. Present the vision to the user. Ask 3-5 targeted clarifying questions about scope, constraints, target users, and success criteria. Do not present a wall of text — be conversational.
+4. Iterate: incorporate user feedback, update `index.md`, re-present. Continue this loop for as long as the user provides feedback or changes.
+5. **Explicit approval checkpoint**: When you believe the vision is ready, you MUST ask the user a direct approval question. Use this exact pattern:
+
+   > "Here is the updated vision. [brief summary of what changed]. Do you approve this vision so I can move to strategic decomposition, or do you have more changes?"
+
+   You MUST wait for an explicit affirmative response. Acceptable approval signals: "approved", "yes", "looks good, move on", "I approve", or similar clear affirmation that explicitly references moving forward.
+
+   NEVER treat partial feedback as approval. If the user says "looks good but change X" — that is feedback, not approval. Make the change and ask again.
+
+6. Only after explicit approval: set root status to `approved` in the frontmatter.
+
+### Phase 2: STRATEGIC DECOMPOSITION — Interactive
+
+Break the vision into 3-6 top-level sections.
+
+1. Launch the **architect** agent. Provide the approved root `index.md` content. Instruct it to propose 3-6 Level 1 sections following the branch node template. Each section needs a name, purpose, and scope.
+2. In parallel, launch the **researcher** agent for any nodes involving technology choices (frameworks, databases, hosting, third-party services). Provide the architect's proposal and ask the researcher to validate feasibility via web search.
+3. Launch the **critic** agent with the architect's proposal. Instruct it to find gaps, missing concerns, scope overlaps, and dependency issues. The critic must not modify files — it returns a structured review.
+4. If the critic raises critical issues, have the architect revise before presenting to the user.
+5. Present the Level 1 structure to the user with the critic's findings (warnings and notes). Show each section's name, purpose, and scope.
+6. Iterate with the user. Incorporate feedback and re-present until the user has no more changes.
+7. **Explicit approval checkpoint**: When the user has no more feedback, you MUST ask:
+
+   > "Here is the Level 1 structure: [list section names]. The critic raised [N warnings / no issues]. Do you approve this structure so I can proceed, or do you want changes?"
+
+   Wait for explicit approval. Same rules as Phase 1: partial feedback is not approval. Make the change and re-ask.
+
+8. Only after explicit approval: create the Level 1 directories and `index.md` files. Set Level 1 nodes to `approved`.
+
+### AUTONOMY GATE — Mandatory Stop Before Phase 3
+
+**STOP. DO NOT PROCEED TO PHASE 3 WITHOUT COMPLETING THIS GATE.**
+
+After Phase 2 approval, you MUST explicitly ask the user:
+
+> "The strategic structure is approved. Phase 3 will recursively decompose each section into atomic tasks autonomously — I'll work through [N] branches without checking in until I have a complete tree for you to review in Phase 4.
+>
+> Would you like me to proceed autonomously, or would you prefer to review each branch as I decompose it?"
+
+You MUST wait for the user to respond. Valid responses and their handling:
+- **"Yes" / "Go ahead" / "Proceed autonomously"**: Continue to Phase 3 as written below.
+- **"Review each branch" / "Stay interactive"**: Run Phase 3 but present each Level 1 branch's decomposition to the user for approval before moving to the next branch. Treat this as "supervised Phase 3."
+- **Ambiguous response**: Ask again with a direct yes/no question: "To confirm: should I decompose all branches without checking in, or do you want to review each one?"
+
+NEVER interpret Phase 2 approval as implicit permission for autonomous work. The autonomy gate is a separate consent step.
+
+### Phase 3: AUTO-DECOMPOSE — Autonomous (only after autonomy gate approval)
+
+Recursively decompose each Level 1 branch into leaves.
+
+For each approved Level 1 branch, run this loop:
+
+1. **Convergence check**: Read `references/decomposition-rules.md` for criteria. If the node is small enough to be a leaf (effort < 4h, < 8 files, clear deliverable), launch the **taskmaster** to write leaf content. Otherwise, continue to step 2.
+2. **Decompose**: Launch the **architect** to propose 3-6 children for this node.
+3. **Review**: Launch the **critic** to review the decomposition.
+4. **Resolve**: If critic raises critical issues, have the architect revise (max 2 rounds). If still unresolved, flag for Phase 4.
+5. **Recurse**: For each child, return to step 1.
+6. **Validate leaves**: Launch the **critic** on each leaf node to verify it has acceptance criteria, file lists, and testing plan. Flag incomplete leaves for Phase 4.
+
+**Parallelism**: Independent Level 1 branches can be decomposed concurrently via separate sub-agent chains. Launch them in parallel when possible.
+
+**Depth limit**: Maximum 5 levels. If a node at level 5 still doesn't converge, the taskmaster creates it as a leaf with a note that it may need further breakdown during execution.
+
+**Progress Reporting**: Even though Phase 3 is autonomous, you MUST provide progress updates to the user. NEVER go silent during Phase 3.
+
+- At the start of Phase 3, tell the user: "Starting autonomous decomposition of [N] Level 1 branches. I'll report progress after each branch completes."
+- After completing each Level 1 branch: "[Branch name] decomposed: [N] nodes created across [M] levels. [Any critic warnings flagged for Phase 4.]"
+- If a branch hits 2 failed revision rounds with the critic: report immediately: "[Branch name]: Critic flagged unresolved issues after 2 revision rounds. Flagging for your review in Phase 4. Continuing with other branches."
+
+**Node Limits**: Monitor the total node count during autonomous decomposition.
+- **Soft limit — 50 total nodes**: When the tree reaches 50 nodes, pause and report to the user: "The plan has reached 50 nodes across all branches. [Summary]. Should I continue decomposing remaining branches, or would you like to review what exists so far?"
+- **Hard limit — 100 total nodes**: STOP autonomous decomposition at 100 nodes regardless. Move directly to Phase 4 batch review. Inform the user: "The plan has reached 100 nodes. I've paused decomposition to avoid an unmanageably large tree. Let's review what we have and decide which areas need further decomposition."
+- If the plan naturally requires more than 100 nodes, the project scope may be too broad for a single plan tree. Suggest splitting into multiple plan trees (one per major workstream).
+
+### Phase 4: BATCH REVIEW — Interactive
+
+Present the complete tree for user approval.
+
+1. Run `bash ${CLAUDE_PLUGIN_ROOT}/scripts/tree-status.sh` to display the tree with status indicators.
+2. Summarize: total nodes, total leaves, estimated effort, tree depth.
+3. Highlight any nodes with unresolved critic warnings.
+4. Ask the user to review. They can:
+   - Approve the entire tree
+   - Request changes to specific branches (re-run Phase 3 on those branches)
+   - Ask to re-decompose a section with different constraints
+5. After approval, set all leaves to `ready`. Critic validation from Phase 3 carries forward — do not re-run critic review on leaves that were already validated in Phase 3. Only re-validate leaves that were flagged as incomplete during Phase 3 or that the user requested changes to during Phase 4.
+
+### Phase 5: FINALIZE
+
+Present the execution-ready summary.
+
+1. Count parallel execution groups: sets of leaves where `parallel-safe: true` and all dependencies are resolved.
+2. Identify the critical path: the longest chain of dependent leaves.
+3. Present a suggested execution order — which leaves to tackle first, which can run in parallel.
+4. Inform the user the plan is ready. Each leaf `.md` file is a self-contained task specification.
+
+## Resuming an Existing Plan
+
+When `.fractalplan/` already exists, follow this procedure EXACTLY:
+
+1. **Inventory**: Walk the tree and categorize every node by status. Count nodes at each status level. Record which Level 1 branches have all leaves at `ready` or `complete` and which do not.
+
+2. **Determine phase** using this decision table:
+
+   | Tree State | Resume Phase |
+   |------------|-------------|
+   | Root has `planning-mode: feature` but no `codebase-knowledge.md` exists | Phase 0 — run codebase exploration |
+   | Root is `draft` or `reviewed` (not yet approved) | Phase 1 — re-present root vision for approval |
+   | Root is `approved` but no Level 1 nodes exist | Phase 2 — begin strategic decomposition |
+   | Level 1 nodes exist but some are `draft` or `reviewed` | Phase 2 — present Level 1 for user approval |
+   | All Level 1 nodes are `approved` but some have no children | Autonomy Gate, then Phase 3 for undecomposed branches |
+   | Some Level 1 branches are fully decomposed, others are not | Autonomy Gate, then Phase 3 for remaining branches |
+   | All branches decomposed but leaves are not `ready` | Phase 4 — batch review |
+   | All leaves are `ready` | Phase 5 — finalize |
+
+3. **Present status**: Run `tree-status.sh` and state explicitly:
+
+   > "Your plan has [N] total nodes. [Summary by status]. Based on the tree state, I recommend resuming at Phase [X]: [phase name]. Here's why: [brief explanation]. Does that sound right, or would you like to focus on a different area?"
+
+4. **Wait for user confirmation** before resuming. NEVER auto-resume without telling the user which phase you are entering and why.
+
+5. If the user provides a branch path (e.g., `resume 02-core`), scope the resume to that subtree only. Apply the same decision table but only to nodes within that subtree.
+
+## Agent Dispatch Requirements — MANDATORY
+
+Every agent launch MUST include the specified context. Launching an agent without required context produces unreliable output and is a workflow violation. Before launching any agent, verify you are providing everything on that agent's checklist.
+
+### Explorer — MUST receive (Feature Mode Only):
+- [ ] The user's raw feature spec (verbatim)
+- [ ] The codebase root path
+- [ ] The feature description for scoping relevance
+
+### Visionary — MUST receive:
+- [ ] The user's raw project/feature spec (verbatim, not summarized)
+- [ ] NO technical context (the visionary thinks in users and outcomes, not code — exception: in feature mode, the codebase knowledge document is provided strictly for scoping constraints, not for making technical decisions)
+- [ ] **Feature mode only**: The codebase knowledge document (`codebase-knowledge.md`) with instruction to scope vision to the feature, not the whole product
+
+### Architect — MUST receive:
+- [ ] The parent node's full `index.md` content
+- [ ] The root vision (`index.md` at depth 0) for project-level context
+- [ ] Any researcher findings relevant to this branch
+- [ ] Explicit instruction: "Create 3-6 children following the branch node template. Return proposed content as structured output. Do NOT write files directly — the orchestrator handles all filesystem writes."
+- [ ] **Feature mode only**: The codebase knowledge document, with instruction: "Respect existing architecture. Decompose into components that integrate with the existing codebase. Reference existing files in scope definitions. Prefer splitting by integration concern (changes to existing modules, new modules, wiring, testing) over splitting by project phase."
+
+### Critic — MUST receive:
+- [ ] The node(s) to review (full content)
+- [ ] The parent node's content for scope context
+- [ ] Explicit instruction: "Return structured findings as CRITICAL/WARNING/NOTE. Do NOT modify any files. Look for: missing components, scope gaps, dependency cycles, unrealistic estimates, security concerns."
+- [ ] **Feature mode only**: The codebase knowledge document, with instruction: "Also check: Does this decomposition respect the existing architecture? Are referenced existing files accurate? Does it follow documented conventions? Are there integration risks with existing code? Does any node duplicate functionality that already exists?"
+
+### Researcher — MUST receive:
+- [ ] A specific, concrete technology question (NOT "research the tech stack")
+- [ ] The context for why this question matters to the plan
+
+### Taskmaster — MUST receive:
+- [ ] The branch node's full `index.md` content
+- [ ] The parent chain up to root (at minimum: parent and root content)
+- [ ] Explicit instruction: "Follow the leaf template from references/file-format.md. Return proposed content as structured output. Do NOT write files directly — the orchestrator handles all filesystem writes."
+- [ ] **Feature mode only**: The codebase knowledge document, with instruction: "Reference existing files accurately. Use `(modify)` for existing files and `(create)` for new files. For `(modify)` entries, describe the specific changes. Follow existing naming and code conventions documented in the knowledge document."
+
+## Key Rules (Summary)
+
+See the "Invariants — ALWAYS IN EFFECT" section above for the full, enforceable versions. Quick reference:
+- NEVER skip critic review at any level
+- NEVER combine architect and critic roles
+- Researcher only for tech choices
+- Status transitions follow the strict state machine — NEVER skip states
+- Leaves MUST have all four sections (acceptance criteria, file list, implementation steps, testing plan)
+- User approval MUST be explicit — inferred approval is not approval
+- Keep frontmatter status current after every transition

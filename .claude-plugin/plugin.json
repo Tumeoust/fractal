@@ -1,0 +1,9 @@
+{
+  "name": "fractal",
+  "version": "1.0.0",
+  "description": "Recursive decomposition planning and autonomous execution — transforms project specs into executable .md task trees, then implements them wave-by-wave with multi-agent verification",
+  "author": {
+    "name": "Tumppu97"
+  },
+  "keywords": ["planning", "execution", "decomposition", "project-management", "recursive", "fractal", "automation"]
+}
